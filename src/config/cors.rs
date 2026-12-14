@@ -7,7 +7,7 @@ fn cors() -> Cors {
     Cors {
         paths: vec!["api/*".to_owned()],
         methods: Allowed::Any,
-        origins: Allowed::Any,
+        origins: Allowed::only(["http://localhost:3000"]),
         origin_patterns: Vec::new(),
         headers: Allowed::Any,
         exposed_headers: Vec::new(),
