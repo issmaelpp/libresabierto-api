@@ -5,8 +5,10 @@ use serde_json::json;
 
 use crate::http::guards::{JwtGuard, ensure_active_account};
 use crate::http::handlers::{
-    article_comments, article_publications, article_reactions, articles, auth, catalogs, dataset_publications,
-    dataset_versions, datasets, information_requests, tokens, users,
+    analyses, analysis_claims, analysis_comments, analysis_publications, article_comments, article_publications,
+    article_reactions, articles, auth, catalogs, claim_reviews, dataset_publications, dataset_versions, datasets,
+    information_requests, moderation_actions, reports, survey_questions, survey_results, survey_statuses,
+    survey_submissions, surveys, tokens, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -45,6 +47,14 @@ pub fn routes(route: &mut Router) {
     route.get("/datasets/{dataset}", datasets::show);
     route.get("/datasets/{dataset}/versions", dataset_versions::index);
 
+    route.get("/surveys", surveys::index);
+    route.get("/surveys/{survey}", surveys::show);
+    route.get("/surveys/{survey}/results", survey_results::show);
+
+    route.get("/analyses", analyses::index);
+    route.get("/analyses/{analysis}", analyses::show);
+    route.get("/analyses/{analysis}/comments", analysis_comments::index);
+
     route
         .middleware(Authenticate::via::<JwtGuard>())
         .middleware(ensure_active_account)
@@ -60,6 +70,7 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/me/anonymize", users::anonymize_me)
                 .middleware(Throttle::per_minute(3).bucket("account-anonymize"));
+            route.get("/me/reports", reports::my_reports);
             route.post("/logout", auth::logout);
             route.post("/logout-all", auth::logout_all);
             route
@@ -67,6 +78,8 @@ pub fn routes(route: &mut Router) {
                 .middleware(Throttle::per_minute(6).bucket("verification-resend"));
             route.get("/tokens", tokens::index);
             route.delete("/tokens/{api_token}", tokens::destroy);
+            route.get("/reports", reports::index);
+            route.get("/reports/{report}", reports::show);
 
             route.middleware(RequireVerifiedEmail).group(|route| {
                 route.get("/information-requests", information_requests::index);
@@ -119,6 +132,49 @@ pub fn routes(route: &mut Router) {
                     "/datasets/{dataset}/versions/{dataset_version}/resources",
                     dataset_versions::store_resource,
                 );
+
+                route.post("/surveys", surveys::store);
+                route.patch("/surveys/{survey}", surveys::update);
+                route.delete("/surveys/{survey}", surveys::destroy);
+                route.post("/surveys/{survey}/open", survey_statuses::open);
+                route.post("/surveys/{survey}/close", survey_statuses::close);
+                route.post("/surveys/{survey}/archive", survey_statuses::archive);
+                route.post("/surveys/{survey}/questions", survey_questions::store);
+                route.patch(
+                    "/surveys/{survey}/questions/{survey_question}",
+                    survey_questions::update,
+                );
+                route.delete(
+                    "/surveys/{survey}/questions/{survey_question}",
+                    survey_questions::destroy,
+                );
+                route.post("/surveys/{survey}/submissions", survey_submissions::store);
+
+                route.post("/analyses", analyses::store);
+                route.patch("/analyses/{analysis}", analyses::update);
+                route.delete("/analyses/{analysis}", analyses::destroy);
+                route.post("/analyses/{analysis}/open", analysis_publications::open);
+                route.post("/analyses/{analysis}/publication", analysis_publications::store);
+                route.delete("/analyses/{analysis}/publication", analysis_publications::destroy);
+                route.post("/analyses/{analysis}/claims", analysis_claims::store);
+                route.patch("/analyses/{analysis}/claims/{analysis_claim}", analysis_claims::update);
+                route.post(
+                    "/analyses/{analysis}/claims/{analysis_claim}/reviews",
+                    claim_reviews::store,
+                );
+                route.post("/analyses/{analysis}/comments", analysis_comments::store);
+                route.patch(
+                    "/analyses/{analysis}/comments/{analysis_comment}",
+                    analysis_comments::update,
+                );
+                route.delete(
+                    "/analyses/{analysis}/comments/{analysis_comment}",
+                    analysis_comments::destroy,
+                );
+
+                route.post("/reports", reports::store);
+                route.get("/moderation/actions", moderation_actions::index);
+                route.post("/moderation/actions", moderation_actions::store);
 
                 route.patch("/users/{user}/role", users::update_role);
                 route.post("/users/{user}/anonymize", users::anonymize);

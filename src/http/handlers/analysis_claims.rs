@@ -5,9 +5,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::Sometimes;
 
-use crate::models::{
-    Analysis, AnalysisClaim, AnalysisClaimKind, AnalysisClaimPolicy, AnalysisClaimStatus, User,
-};
+use crate::models::{Analysis, AnalysisClaim, AnalysisClaimKind, AnalysisClaimPolicy, AnalysisClaimStatus, User};
 use crate::support::conflict;
 
 #[laravel::input]
@@ -22,7 +20,7 @@ pub struct CreateAnalysisClaim {
 }
 
 #[laravel::input(fills = AnalysisClaim)]
-#[validate(authorize(AnalysisClaimPolicy::update, route("analysis_claim")))]
+#[validate(authenticated)]
 pub struct UpdateAnalysisClaim {
     #[validate(max_length(255))]
     pub title: Sometimes<Option<String>>,
@@ -51,17 +49,21 @@ pub async fn store(
 }
 
 pub async fn update(
-    Authenticated(_user): Authenticated<User>,
+    Authenticated(user): Authenticated<User>,
     analysis: Analysis,
     mut analysis_claim: AnalysisClaim,
     Valid(form): Valid<UpdateAnalysisClaim>,
 ) -> laravel::Result<Json<AnalysisClaim>> {
-    laravel::abort_if(analysis.deleted_at.is_some() || analysis_claim.analysis_id != analysis.id, 404)?;
+    laravel::abort_if(
+        analysis.deleted_at.is_some()
+            || analysis_claim.analysis_id != analysis.id
+            || (analysis.hidden_at.is_some() && !user.role.can_moderate()),
+        404,
+    )?;
+    user.authorize(AnalysisClaimPolicy::update, &analysis_claim).await?;
 
     if analysis_claim.locked_at.is_some() && !form.body.is_missing() {
-        return Err(conflict(
-            "This claim has already been reviewed and its body is locked.",
-        ));
+        return Err(conflict("This claim has already been reviewed and its body is locked."));
     }
 
     update!(analysis_claim { ..form }).await?;

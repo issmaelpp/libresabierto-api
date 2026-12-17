@@ -36,7 +36,11 @@ pub async fn index(
 
     let reports = Report::query()
         .filter(filters.status.map(|status| Report::status.eq(status)))
-        .filter(filters.target_type.map(|target_type| Report::target_type.eq(target_type)))
+        .filter(
+            filters
+                .target_type
+                .map(|target_type| Report::target_type.eq(target_type)),
+        )
         .order_by(Report::created_at.desc())
         .order_by(Report::id.desc())
         .paginate(20)

@@ -1,4 +1,4 @@
-use laravel::auth::{Auth, Authenticated};
+use laravel::auth::Authenticated;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::pagination::Paginator;
@@ -8,9 +8,10 @@ use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
+use crate::http::guards::optional_user;
 use crate::models::{
-    Survey, SurveyPolicy, SurveyQuestion, SurveyResponseMode, SurveyResultsVisibility, SurveyStatus,
-    SurveySubmission, User, Zone,
+    Survey, SurveyPolicy, SurveyQuestion, SurveyResponseMode, SurveyResultsVisibility, SurveyStatus, SurveySubmission,
+    User, Zone,
 };
 use crate::support::conflict;
 
@@ -64,11 +65,8 @@ pub struct UpdateSurvey {
     pub ends_at: Sometimes<Option<Timestamp>>,
 }
 
-pub async fn index(
-    auth: Auth<User>,
-    Query(filters): Query<SurveyFilters>,
-) -> laravel::Result<Json<Paginator<Survey>>> {
-    let viewer = auth.user().await?;
+pub async fn index(Query(filters): Query<SurveyFilters>, request: Request) -> laravel::Result<Json<Paginator<Survey>>> {
+    let viewer = optional_user(&request).await?;
     let mut query = Survey::query().filter(Survey::deleted_at.is_null());
 
     let can_moderate = viewer.as_ref().is_some_and(|u| u.role.can_moderate());
@@ -88,7 +86,10 @@ pub async fn index(
         }
     } else if let Some(status) = filters.status {
         if !matches!(status, SurveyStatus::Open | SurveyStatus::Closed) && !can_editorial {
-            laravel::abort!(403, "Only editors or administrators may list draft or archived surveys.");
+            laravel::abort!(
+                403,
+                "Only editors or administrators may list draft or archived surveys."
+            );
         }
         query = query.filter(Survey::status.eq(status));
     } else if !can_editorial {
@@ -109,8 +110,9 @@ pub async fn index(
     Ok(Json(surveys))
 }
 
-pub async fn show(auth: Auth<User>, survey: Survey) -> laravel::Result<Json<Value>> {
-    auth.authorize(SurveyPolicy::view, &survey).await?;
+pub async fn show(survey: Survey, request: Request) -> laravel::Result<Json<Value>> {
+    let viewer = optional_user(&request).await?;
+    SurveyPolicy::view(viewer.as_ref(), &survey).authorize()?;
 
     let questions = SurveyQuestion::query()
         .filter(SurveyQuestion::survey_id.eq(survey.id))
@@ -175,15 +177,26 @@ pub async fn update(
         ensure_active_zone(zone_id).await?;
     }
 
+    let has_submissions = SurveySubmission::query()
+        .filter(SurveySubmission::survey_id.eq(survey.id))
+        .exists()
+        .await?;
+
     if let Sometimes::Present(new_mode) = form.response_mode
         && new_mode != survey.response_mode
-        && SurveySubmission::query()
-            .filter(SurveySubmission::survey_id.eq(survey.id))
-            .exists()
-            .await?
+        && has_submissions
     {
         return Err(conflict(
             "Cannot change survey response_mode after submissions have been recorded.",
+        ));
+    }
+
+    if let Sometimes::Present(new_visibility) = form.results_visibility
+        && new_visibility != survey.results_visibility
+        && has_submissions
+    {
+        return Err(conflict(
+            "Cannot change survey results_visibility after submissions have been recorded.",
         ));
     }
 

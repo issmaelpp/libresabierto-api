@@ -9,18 +9,18 @@ use laravel::numeric::Decimal;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
 use laravel::validation::invalid;
-use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::Sha256;
 
 use crate::config::services::SurveySecurity;
 use crate::models::{
-    Survey, SurveyAnswer, SurveyOption, SurveyPolicy, SurveyQuestion, SurveyQuestionType, SurveyResponseMode,
-    SurveySubmission, User, Zone,
+    Survey, SurveyAnswer, SurveyPolicy, SurveyQuestion, SurveyQuestionType, SurveyResponseMode, SurveySubmission, User,
+    Zone,
 };
 use crate::support::conflict;
 
-#[derive(Debug, Deserialize)]
+#[laravel::input]
+#[derive(Debug)]
 pub struct AnswerInput {
     pub question_id: u64,
     pub option_id: Option<u64>,
@@ -84,9 +84,7 @@ pub async fn store(
         SurveyResponseMode::Anonymous => {
             let hash = participant_hash.as_deref().unwrap_or_default();
             SurveySubmission::query()
-                .filter(
-                    SurveySubmission::survey_id.eq(survey.id) & SurveySubmission::participant_hash.eq(hash),
-                )
+                .filter(SurveySubmission::survey_id.eq(survey.id) & SurveySubmission::participant_hash.eq(hash))
                 .exists()
                 .await?
         }
@@ -131,7 +129,7 @@ pub async fn store(
                     option_id: answer.option_id,
                     zone_id: answer.zone_id,
                     value_text: &answer.value_text,
-                    value_number: answer.value_number,
+                    value_number: answer.value_number.clone(),
                     value_boolean: answer.value_boolean,
                     value_date: answer.value_date,
                 })
@@ -160,11 +158,7 @@ fn compute_participant_hash(survey_id: u64, user_id: u64) -> laravel::Result<Str
 }
 
 async fn validate_answer_for_question(question: &SurveyQuestion, answer: &AnswerInput) -> laravel::Result<()> {
-    let valid_option_ids: HashSet<u64> = question
-        .options
-        .get()
-        .map(|opts: &[SurveyOption]| opts.iter().map(|o| o.id).collect())
-        .unwrap_or_default();
+    let valid_option_ids: HashSet<u64> = question.options.iter().map(|option| option.id).collect();
 
     match question.question_type {
         SurveyQuestionType::Text | SurveyQuestionType::Textarea => {
@@ -173,7 +167,7 @@ async fn validate_answer_for_question(question: &SurveyQuestion, answer: &Answer
             }
         }
         SurveyQuestionType::Number | SurveyQuestionType::Rating => {
-            let Some(num) = answer.value_number else {
+            let Some(num) = answer.value_number.clone() else {
                 invalid!(answers => "Numeric and rating questions require `value_number`.");
             };
             if let Some(min) = question.scale_min

@@ -5,14 +5,14 @@ use laravel::prelude::*;
 use crate::models::{Survey, SurveyPolicy, SurveyQuestion, SurveyStatus, User};
 use crate::support::conflict;
 
-pub async fn open(
-    Authenticated(user): Authenticated<User>,
-    mut survey: Survey,
-) -> laravel::Result<Json<Survey>> {
+pub async fn open(Authenticated(user): Authenticated<User>, mut survey: Survey) -> laravel::Result<Json<Survey>> {
     user.authorize(SurveyPolicy::publish, &survey).await?;
 
     if survey.status == SurveyStatus::Open {
         return Err(conflict("This survey is already open."));
+    }
+    if survey.status == SurveyStatus::Archived {
+        return Err(conflict("An archived survey cannot be reopened."));
     }
 
     let has_questions = SurveyQuestion::query()
@@ -31,14 +31,14 @@ pub async fn open(
     Ok(Json(survey))
 }
 
-pub async fn close(
-    Authenticated(user): Authenticated<User>,
-    mut survey: Survey,
-) -> laravel::Result<Json<Survey>> {
+pub async fn close(Authenticated(user): Authenticated<User>, mut survey: Survey) -> laravel::Result<Json<Survey>> {
     user.authorize(SurveyPolicy::publish, &survey).await?;
 
     if survey.status == SurveyStatus::Closed {
         return Err(conflict("This survey is already closed."));
+    }
+    if survey.status != SurveyStatus::Open {
+        return Err(conflict("Only an open survey can be closed."));
     }
 
     update!(survey {
@@ -49,10 +49,7 @@ pub async fn close(
     Ok(Json(survey))
 }
 
-pub async fn archive(
-    Authenticated(user): Authenticated<User>,
-    mut survey: Survey,
-) -> laravel::Result<Json<Survey>> {
+pub async fn archive(Authenticated(user): Authenticated<User>, mut survey: Survey) -> laravel::Result<Json<Survey>> {
     user.authorize(SurveyPolicy::publish, &survey).await?;
 
     if survey.status == SurveyStatus::Archived {
