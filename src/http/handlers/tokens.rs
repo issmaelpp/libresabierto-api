@@ -46,10 +46,7 @@ pub async fn index(
     Ok(Json(tokens))
 }
 
-pub async fn destroy(
-    Authenticated(user): Authenticated<User>,
-    mut api_token: ApiToken,
-) -> laravel::Result<NoContent> {
+pub async fn destroy(Authenticated(user): Authenticated<User>, mut api_token: ApiToken) -> laravel::Result<NoContent> {
     user.authorize(ApiTokenPolicy::delete, &api_token).await?;
 
     if api_token.revoked_at.is_none() {
