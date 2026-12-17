@@ -34,9 +34,21 @@ pub async fn index(
     user.authorize(ModerationActionPolicy::view_any, ()).await?;
 
     let actions = ModerationAction::query()
-        .filter(filters.target_type.map(|target_type| ModerationAction::target_type.eq(target_type)))
-        .filter(filters.target_id.map(|target_id| ModerationAction::target_id.eq(target_id)))
-        .filter(filters.action_type.map(|action_type| ModerationAction::action_type.eq(action_type)))
+        .filter(
+            filters
+                .target_type
+                .map(|target_type| ModerationAction::target_type.eq(target_type)),
+        )
+        .filter(
+            filters
+                .target_id
+                .map(|target_id| ModerationAction::target_id.eq(target_id)),
+        )
+        .filter(
+            filters
+                .action_type
+                .map(|action_type| ModerationAction::action_type.eq(action_type)),
+        )
         .order_by(ModerationAction::created_at.desc())
         .order_by(ModerationAction::id.desc())
         .paginate(20)

@@ -7,8 +7,8 @@ use crate::http::guards::{JwtGuard, ensure_active_account};
 use crate::http::handlers::{
     analyses, analysis_claims, analysis_comments, analysis_publications, article_comments, article_publications,
     article_reactions, articles, auth, catalogs, claim_reviews, dataset_publications, dataset_versions, datasets,
-    information_requests, survey_questions, survey_results, survey_statuses, survey_submissions, surveys, tokens,
-    users,
+    information_requests, moderation_actions, reports, survey_questions, survey_results, survey_statuses,
+    survey_submissions, surveys, tokens, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -70,6 +70,7 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/me/anonymize", users::anonymize_me)
                 .middleware(Throttle::per_minute(3).bucket("account-anonymize"));
+            route.get("/me/reports", reports::my_reports);
             route.post("/logout", auth::logout);
             route.post("/logout-all", auth::logout_all);
             route
@@ -77,6 +78,8 @@ pub fn routes(route: &mut Router) {
                 .middleware(Throttle::per_minute(6).bucket("verification-resend"));
             route.get("/tokens", tokens::index);
             route.delete("/tokens/{api_token}", tokens::destroy);
+            route.get("/reports", reports::index);
+            route.get("/reports/{report}", reports::show);
 
             route.middleware(RequireVerifiedEmail).group(|route| {
                 route.get("/information-requests", information_requests::index);
@@ -168,6 +171,10 @@ pub fn routes(route: &mut Router) {
                     "/analyses/{analysis}/comments/{analysis_comment}",
                     analysis_comments::destroy,
                 );
+
+                route.post("/reports", reports::store);
+                route.get("/moderation/actions", moderation_actions::index);
+                route.post("/moderation/actions", moderation_actions::store);
 
                 route.patch("/users/{user}/role", users::update_role);
                 route.post("/users/{user}/anonymize", users::anonymize);
