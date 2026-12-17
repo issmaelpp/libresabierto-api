@@ -58,6 +58,14 @@ pub fn routes(route: &mut Router) {
                     "/information-requests/{information_request}",
                     information_requests::show,
                 );
+                route.patch(
+                    "/information-requests/{information_request}",
+                    information_requests::update,
+                );
+                route.delete(
+                    "/information-requests/{information_request}",
+                    information_requests::destroy,
+                );
                 route.post(
                     "/information-requests/{information_request}/events",
                     information_requests::store_event,
