@@ -69,7 +69,11 @@ impl AnalysisClaimPolicy {
             return Access::deny_as_not_found();
         }
         if claim.hidden_at.is_some() {
-            return Access::deny("Hidden claims cannot be edited.");
+            return if user.role.can_moderate() {
+                Access::deny("Hidden claims cannot be edited.")
+            } else {
+                Access::deny_as_not_found()
+            };
         }
         if user.id == claim.author_id || user.role.can_publish_editorial() {
             Access::allow()

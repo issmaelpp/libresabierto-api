@@ -101,7 +101,11 @@ impl ArticlePolicy {
             return Access::deny_as_not_found();
         }
         if article.hidden_at.is_some() {
-            return Access::deny("Hidden articles cannot be edited.");
+            return if user.role.can_moderate() {
+                Access::deny("Hidden articles cannot be edited.")
+            } else {
+                Access::deny_as_not_found()
+            };
         }
         if user.role.can_publish_editorial() {
             return Access::allow();
@@ -112,8 +116,11 @@ impl ArticlePolicy {
             }
             return Access::deny("Published or archived articles can only be edited by an editor.");
         }
+        if article.status == ArticleStatus::Published {
+            return Access::deny("You are not authorized to edit this article.");
+        }
 
-        Access::deny("You are not authorized to edit this article.")
+        Access::deny_as_not_found()
     }
 
     pub fn submit_for_review(user: &User, article: &Article) -> Access {
@@ -122,8 +129,10 @@ impl ArticlePolicy {
         }
         if user.id == article.author_id || user.role.can_publish_editorial() {
             Access::allow()
-        } else {
+        } else if article.status == ArticleStatus::Published {
             Access::deny("You are not authorized to submit this article for review.")
+        } else {
+            Access::deny_as_not_found()
         }
     }
 
@@ -132,12 +141,18 @@ impl ArticlePolicy {
             return Access::deny_as_not_found();
         }
         if article.hidden_at.is_some() {
-            return Access::deny("Hidden articles cannot be published.");
+            return if user.role.can_moderate() {
+                Access::deny("Hidden articles cannot be published.")
+            } else {
+                Access::deny_as_not_found()
+            };
         }
         if user.role.can_publish_editorial() {
             Access::allow()
-        } else {
+        } else if article.status == ArticleStatus::Published || user.id == article.author_id {
             Access::deny("Only editors or administrators may publish or archive articles.")
+        } else {
+            Access::deny_as_not_found()
         }
     }
 
@@ -145,10 +160,22 @@ impl ArticlePolicy {
         if article.deleted_at.is_some() {
             return Access::deny_as_not_found();
         }
+        if article.hidden_at.is_some() && !user.role.is_admin() {
+            return if user.role.can_moderate() {
+                Access::deny("You are not authorized to delete this article.")
+            } else {
+                Access::deny_as_not_found()
+            };
+        }
         if user.role.is_admin() || (user.id == article.author_id && article.status == ArticleStatus::Draft) {
             Access::allow()
-        } else {
+        } else if article.status == ArticleStatus::Published
+            || user.id == article.author_id
+            || user.role.can_publish_editorial()
+        {
             Access::deny("You are not authorized to delete this article.")
+        } else {
+            Access::deny_as_not_found()
         }
     }
 

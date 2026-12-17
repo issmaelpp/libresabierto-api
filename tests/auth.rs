@@ -18,7 +18,7 @@ async fn users_can_register_and_verify_their_email(app: Application) -> laravel:
         }))
         .await;
     response
-        .assert_ok()
+        .assert_created()
         .assert_json_path("token_type", "Bearer")
         .assert_json_path("user.email", "taylor@example.com");
     let token = response.json()["token"]

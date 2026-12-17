@@ -68,12 +68,12 @@ impl RequestGuard for JwtGuard {
     }
 }
 
+pub async fn optional_user(request: &Request) -> laravel::Result<Option<User>> {
+    RequestGuard::user(&JwtGuard, request).await
+}
+
 #[middleware]
-pub async fn ensure_active_account(
-    auth: Auth<User>,
-    request: Request,
-    next: Next,
-) -> laravel::Result<Response> {
+pub async fn ensure_active_account(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
     if let Some(user) = auth.user().await?
         && !user_is_active(&user)
     {

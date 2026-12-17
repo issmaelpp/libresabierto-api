@@ -115,10 +115,10 @@ impl UserPolicy {
         if target.deleted_at.is_some() {
             return Access::deny_as_not_found();
         }
-        if actor.id == target.id || actor.role == UserRole::Admin {
+        if actor.role == UserRole::Admin {
             Access::allow()
         } else {
-            Access::deny("You are not authorized to anonymize this account.")
+            Access::deny("Only administrators may anonymize other accounts.")
         }
     }
 }

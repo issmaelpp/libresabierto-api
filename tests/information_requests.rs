@@ -34,7 +34,7 @@ async fn requesters_can_create_list_show_and_record_events(app: Application) -> 
         .await;
 
     response
-        .assert_ok()
+        .assert_created()
         .assert_json_path("information_request.status", "submitted")
         .assert_json_path("event.kind", "submitted");
     let request_id = response.json()["information_request"]["id"]
@@ -69,7 +69,7 @@ async fn requesters_can_create_list_show_and_record_events(app: Application) -> 
         .acting_as(&requester)
         .json(json!({ "kind": "answered", "note": "Response received." }))
         .await
-        .assert_ok()
+        .assert_created()
         .assert_json_path("kind", "answered");
 
     app.post(format!("/api/v1/information-requests/{request_id}/events"))
@@ -79,7 +79,7 @@ async fn requesters_can_create_list_show_and_record_events(app: Application) -> 
             "new_due_at": "2027-01-15T00:00:00Z",
         }))
         .await
-        .assert_ok()
+        .assert_created()
         .assert_json_path("kind", "deadline_extended");
 
     app.get(format!("/api/v1/information-requests/{request_id}"))

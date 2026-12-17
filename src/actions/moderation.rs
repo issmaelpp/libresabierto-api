@@ -114,7 +114,10 @@ async fn apply_user_suspension(
         .await?;
 
     if !moderator.role.is_admin() && target.role.can_moderate() {
-        laravel::abort!(403, "Moderators cannot suspend or unsuspend moderators or administrators.");
+        laravel::abort!(
+            403,
+            "Moderators cannot suspend or unsuspend moderators or administrators."
+        );
     }
     if target.anonymized_at.is_some() {
         return Err(conflict("Cannot suspend or unsuspend an anonymized account."));

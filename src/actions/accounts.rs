@@ -1,8 +1,8 @@
 use laravel::db;
 use laravel::hash;
 use laravel::model::update;
+use laravel::str;
 use laravel::time::Timestamp;
-use sha2::{Digest, Sha256};
 
 use crate::models::{ApiToken, User};
 use crate::support::conflict;
@@ -37,9 +37,7 @@ pub async fn revoke_other_tokens(user_id: u64, current_token_id: u64) -> laravel
 
 pub async fn anonymize_user(user_id: u64) -> laravel::Result<User> {
     let now = laravel::now().timestamp();
-    let random_seed = format!("{}:{}", user_id, now.as_second());
-    let random_secret = hex::encode(Sha256::digest(random_seed.as_bytes()));
-    let password = hash::make(&random_secret).await?;
+    let password = hash::make(&str::random(64)).await?;
 
     db::transaction(async |_| {
         let mut user = User::query()
@@ -64,6 +62,7 @@ pub async fn anonymize_user(user_id: u64) -> laravel::Result<User> {
             zone_id: None::<u64>,
             email_verified_at: None::<Timestamp>,
             remember_token: None::<laravel::auth::RememberToken>,
+            suspended_at: None::<Timestamp>,
             password: password,
             anonymized_at: Some(now),
         })

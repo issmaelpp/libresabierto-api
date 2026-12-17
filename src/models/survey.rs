@@ -95,12 +95,18 @@ impl SurveyPolicy {
             return Access::deny_as_not_found();
         }
         if survey.hidden_at.is_some() {
-            return Access::deny("Hidden surveys cannot be edited.");
+            return if user.role.can_moderate() {
+                Access::deny("Hidden surveys cannot be edited.")
+            } else {
+                Access::deny_as_not_found()
+            };
         }
         if user.id == survey.creator_id || user.role.can_publish_editorial() {
             Access::allow()
-        } else {
+        } else if matches!(survey.status, SurveyStatus::Open | SurveyStatus::Closed) {
             Access::deny("You are not authorized to edit this survey.")
+        } else {
+            Access::deny_as_not_found()
         }
     }
 
@@ -112,10 +118,22 @@ impl SurveyPolicy {
         if survey.deleted_at.is_some() {
             return Access::deny_as_not_found();
         }
+        if survey.hidden_at.is_some() && !user.role.is_admin() {
+            return if user.role.can_moderate() {
+                Access::deny("You are not authorized to delete this survey.")
+            } else {
+                Access::deny_as_not_found()
+            };
+        }
         if user.role.is_admin() || (user.id == survey.creator_id && survey.status == SurveyStatus::Draft) {
             Access::allow()
-        } else {
+        } else if matches!(survey.status, SurveyStatus::Open | SurveyStatus::Closed)
+            || user.id == survey.creator_id
+            || user.role.can_publish_editorial()
+        {
             Access::deny("You are not authorized to delete this survey.")
+        } else {
+            Access::deny_as_not_found()
         }
     }
 
