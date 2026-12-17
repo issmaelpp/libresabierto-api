@@ -86,12 +86,18 @@ impl AnalysisPolicy {
             return Access::deny_as_not_found();
         }
         if analysis.hidden_at.is_some() {
-            return Access::deny("Hidden analyses cannot be edited.");
+            return if user.role.can_moderate() {
+                Access::deny("Hidden analyses cannot be edited.")
+            } else {
+                Access::deny_as_not_found()
+            };
         }
         if user.id == analysis.author_id || user.role.can_publish_editorial() {
             Access::allow()
-        } else {
+        } else if matches!(analysis.status, AnalysisStatus::Open | AnalysisStatus::Published) {
             Access::deny("You are not authorized to edit this analysis.")
+        } else {
+            Access::deny_as_not_found()
         }
     }
 
@@ -103,10 +109,22 @@ impl AnalysisPolicy {
         if analysis.deleted_at.is_some() {
             return Access::deny_as_not_found();
         }
+        if analysis.hidden_at.is_some() && !user.role.is_admin() {
+            return if user.role.can_moderate() {
+                Access::deny("You are not authorized to delete this analysis.")
+            } else {
+                Access::deny_as_not_found()
+            };
+        }
         if user.role.is_admin() || (user.id == analysis.author_id && analysis.status == AnalysisStatus::Draft) {
             Access::allow()
-        } else {
+        } else if matches!(analysis.status, AnalysisStatus::Open | AnalysisStatus::Published)
+            || user.id == analysis.author_id
+            || user.role.can_publish_editorial()
+        {
             Access::deny("You are not authorized to delete this analysis.")
+        } else {
+            Access::deny_as_not_found()
         }
     }
 

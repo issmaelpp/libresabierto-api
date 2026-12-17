@@ -9,13 +9,16 @@ pub async fn record(
     reason: ReputationEventReason,
     reference_type: Option<&str>,
     reference_id: Option<u64>,
-) -> laravel::Result<ReputationEvent> {
+) -> laravel::Result<Option<ReputationEvent>> {
     db::transaction(async |_| {
-        let mut user = User::query()
+        let Some(mut user) = User::query()
             .filter(User::id.eq(user_id) & User::deleted_at.is_null())
             .lock_for_update()
-            .first_or_fail()
-            .await?;
+            .first()
+            .await?
+        else {
+            return Ok(None);
+        };
 
         let event = create!(ReputationEvent {
             user_id: user.id,
@@ -31,7 +34,7 @@ pub async fn record(
         })
         .await?;
 
-        Ok(event)
+        Ok(Some(event))
     })
     .await
 }

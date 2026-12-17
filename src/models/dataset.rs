@@ -115,12 +115,18 @@ impl DatasetPolicy {
             return Access::deny_as_not_found();
         }
         if dataset.hidden_at.is_some() {
-            return Access::deny("Hidden datasets cannot be edited.");
+            return if user.role.can_moderate() {
+                Access::deny("Hidden datasets cannot be edited.")
+            } else {
+                Access::deny_as_not_found()
+            };
         }
         if user.id == dataset.owner_id || user.role.can_publish_editorial() {
             Access::allow()
-        } else {
+        } else if dataset.status == DatasetStatus::Published {
             Access::deny("You are not authorized to edit this dataset.")
+        } else {
+            Access::deny_as_not_found()
         }
     }
 
@@ -129,12 +135,18 @@ impl DatasetPolicy {
             return Access::deny_as_not_found();
         }
         if dataset.hidden_at.is_some() {
-            return Access::deny("Hidden datasets cannot be published.");
+            return if user.role.can_moderate() {
+                Access::deny("Hidden datasets cannot be published.")
+            } else {
+                Access::deny_as_not_found()
+            };
         }
         if (user.id == dataset.owner_id && user.role.can_author_content()) || user.role.can_publish_editorial() {
             Access::allow()
-        } else {
+        } else if dataset.status == DatasetStatus::Published || user.id == dataset.owner_id {
             Access::deny("You are not authorized to publish or archive this dataset.")
+        } else {
+            Access::deny_as_not_found()
         }
     }
 
@@ -142,10 +154,22 @@ impl DatasetPolicy {
         if dataset.deleted_at.is_some() {
             return Access::deny_as_not_found();
         }
+        if dataset.hidden_at.is_some() && !user.role.is_admin() {
+            return if user.role.can_moderate() {
+                Access::deny("You are not authorized to delete this dataset.")
+            } else {
+                Access::deny_as_not_found()
+            };
+        }
         if user.role.is_admin() || (user.id == dataset.owner_id && dataset.status == DatasetStatus::Draft) {
             Access::allow()
-        } else {
+        } else if dataset.status == DatasetStatus::Published
+            || user.id == dataset.owner_id
+            || user.role.can_publish_editorial()
+        {
             Access::deny("You are not authorized to delete this dataset.")
+        } else {
+            Access::deny_as_not_found()
         }
     }
 }
