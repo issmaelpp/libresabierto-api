@@ -1,10 +1,10 @@
-use laravel::auth::Authenticate;
+use laravel::auth::{Authenticate, RequireVerifiedEmail};
 use laravel::http::middleware::{Throttle, ValidateSignature};
 use laravel::prelude::*;
 use serde_json::json;
 
 use crate::http::guards::JwtGuard;
-use crate::http::handlers::{auth, users};
+use crate::http::handlers::{auth, information_requests, users};
 
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
@@ -26,5 +26,17 @@ pub fn routes(route: &mut Router) {
         route
             .post("/email/verification-notification", auth::resend_verification)
             .middleware(Throttle::per_minute(6).bucket("verification-resend"));
+        route.middleware(RequireVerifiedEmail).group(|route| {
+            route.get("/information-requests", information_requests::index);
+            route.post("/information-requests", information_requests::store);
+            route.get(
+                "/information-requests/{information_request}",
+                information_requests::show,
+            );
+            route.post(
+                "/information-requests/{information_request}/events",
+                information_requests::store_event,
+            );
+        });
     });
 }
