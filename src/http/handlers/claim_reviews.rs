@@ -4,11 +4,13 @@ use laravel::http::Created;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{Analysis, AnalysisClaim, AnalysisClaimPolicy, ClaimReview, ClaimReviewVerdict, User};
+use crate::models::{
+    Analysis, AnalysisClaim, AnalysisClaimPolicy, AnalysisPolicy, ClaimReview, ClaimReviewVerdict, User,
+};
 use crate::support::conflict;
 
 #[laravel::input]
-#[validate(authorize(AnalysisClaimPolicy::review, route("analysis_claim")))]
+#[validate(authenticated)]
 pub struct CreateClaimReview {
     #[validate(required)]
     pub verdict: ClaimReviewVerdict,
@@ -23,11 +25,11 @@ pub async fn store(
     Valid(form): Valid<CreateClaimReview>,
 ) -> laravel::Result<Created<ClaimReview>> {
     laravel::abort_if(
-        analysis.deleted_at.is_some()
-            || analysis.hidden_at.is_some()
-            || analysis_claim.analysis_id != analysis.id,
+        analysis.deleted_at.is_some() || analysis.hidden_at.is_some() || analysis_claim.analysis_id != analysis.id,
         404,
     )?;
+    AnalysisPolicy::view(Some(&user), &analysis).authorize()?;
+    user.authorize(AnalysisClaimPolicy::review, &analysis_claim).await?;
 
     let duplicate = ClaimReview::query()
         .filter(ClaimReview::claim_id.eq(analysis_claim.id) & ClaimReview::user_id.eq(user.id))
@@ -55,10 +57,7 @@ pub async fn store(
         .await?;
 
         if locked_claim.locked_at.is_none() {
-            update!(locked_claim {
-                locked_at: Some(now),
-            })
-            .await?;
+            update!(locked_claim { locked_at: Some(now) }).await?;
         }
 
         Ok(review)

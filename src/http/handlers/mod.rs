@@ -1,9 +1,14 @@
+pub mod analyses;
+pub mod analysis_claims;
+pub mod analysis_comments;
+pub mod analysis_publications;
 pub mod article_comments;
 pub mod article_publications;
 pub mod article_reactions;
 pub mod articles;
 pub mod auth;
 pub mod catalogs;
+pub mod claim_reviews;
 pub mod dataset_publications;
 pub mod dataset_versions;
 pub mod datasets;

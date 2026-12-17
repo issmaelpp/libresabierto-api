@@ -1,4 +1,4 @@
-use laravel::auth::{Auth, Authenticated};
+use laravel::auth::Authenticated;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::pagination::Paginator;
@@ -6,6 +6,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
+use crate::http::guards::optional_user;
 use crate::models::{Analysis, AnalysisComment, AnalysisCommentPolicy, AnalysisPolicy, User};
 
 #[laravel::input]
@@ -17,19 +18,17 @@ pub struct CreateAnalysisComment {
 }
 
 #[laravel::input]
-#[validate(authorize(AnalysisCommentPolicy::update, route("analysis_comment")))]
+#[validate(authenticated)]
 pub struct UpdateAnalysisComment {
     #[validate(required, max_length(5_000))]
     pub body: String,
 }
 
-pub async fn index(
-    auth: Auth<User>,
-    analysis: Analysis,
-) -> laravel::Result<Json<Paginator<AnalysisComment>>> {
-    auth.authorize(AnalysisPolicy::view, &analysis).await?;
+pub async fn index(analysis: Analysis, request: Request) -> laravel::Result<Json<Paginator<AnalysisComment>>> {
+    let viewer = optional_user(&request).await?;
+    AnalysisPolicy::view(viewer.as_ref(), &analysis).authorize()?;
 
-    let can_moderate = auth.user().await?.is_some_and(|u| u.role.can_moderate());
+    let can_moderate = viewer.is_some_and(|u| u.role.can_moderate());
     let mut query = AnalysisComment::query()
         .filter(AnalysisComment::analysis_id.eq(analysis.id) & AnalysisComment::deleted_at.is_null());
 
@@ -80,15 +79,18 @@ pub async fn store(
 }
 
 pub async fn update(
-    Authenticated(_user): Authenticated<User>,
+    Authenticated(user): Authenticated<User>,
     analysis: Analysis,
     mut analysis_comment: AnalysisComment,
     Valid(form): Valid<UpdateAnalysisComment>,
 ) -> laravel::Result<Json<AnalysisComment>> {
     laravel::abort_if(
-        analysis.deleted_at.is_some() || analysis_comment.analysis_id != analysis.id,
+        analysis.deleted_at.is_some()
+            || analysis_comment.analysis_id != analysis.id
+            || (analysis.hidden_at.is_some() && !user.role.can_moderate()),
         404,
     )?;
+    user.authorize(AnalysisCommentPolicy::update, &analysis_comment).await?;
 
     update!(analysis_comment { body: &form.body }).await?;
 
@@ -101,7 +103,9 @@ pub async fn destroy(
     mut analysis_comment: AnalysisComment,
 ) -> laravel::Result<NoContent> {
     laravel::abort_if(
-        analysis.deleted_at.is_some() || analysis_comment.analysis_id != analysis.id,
+        analysis.deleted_at.is_some()
+            || analysis_comment.analysis_id != analysis.id
+            || (analysis.hidden_at.is_some() && !user.role.can_moderate()),
         404,
     )?;
     user.authorize(AnalysisCommentPolicy::delete, &analysis_comment).await?;
