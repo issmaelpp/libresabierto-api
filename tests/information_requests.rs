@@ -2,8 +2,10 @@ use app::models::{
     InformationRequest, InformationRequestEvent, InformationRequestEventKind, InformationRequestStatus, Organization,
     OrganizationKind, User,
 };
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
+
+use app::models::UserRole;
 
 async fn create_organization(name: &str) -> laravel::Result<Organization> {
     create!(Organization {
@@ -221,4 +223,129 @@ async fn information_request_routes_require_authentication(app: Application) {
         }))
         .await
         .assert_unauthorized();
+}
+
+#[laravel::test]
+async fn draft_requests_can_be_edited_and_deleted_but_submitted_ones_cannot(app: Application) -> laravel::Result<()> {
+    let organization = create_organization("Draft Office").await?;
+    let requester = User::factory().create().await?;
+    let other_user = User::factory().create().await?;
+
+    let response = app
+        .post("/api/v1/information-requests")
+        .acting_as(&requester)
+        .json(json!({
+            "organization_id": organization.id,
+            "subject": "Draft records",
+            "request_body": "Draft body.",
+            "is_draft": true,
+        }))
+        .await;
+    response
+        .assert_created()
+        .assert_json_path("information_request.status", "draft");
+    let request_id = response.json()["information_request"]["id"]
+        .as_u64()
+        .expect("creation response includes the request ID");
+
+    app.patch(format!("/api/v1/information-requests/{request_id}"))
+        .acting_as(&other_user)
+        .json(json!({ "subject": "Hijacked" }))
+        .await
+        .assert_not_found();
+
+    app.patch(format!("/api/v1/information-requests/{request_id}"))
+        .acting_as(&requester)
+        .json(json!({ "subject": "Updated draft" }))
+        .await
+        .assert_ok()
+        .assert_json_path("subject", "Updated draft");
+
+    app.post(format!("/api/v1/information-requests/{request_id}/events"))
+        .acting_as(&requester)
+        .json(json!({ "kind": "submitted" }))
+        .await
+        .assert_created();
+
+    app.patch(format!("/api/v1/information-requests/{request_id}"))
+        .acting_as(&requester)
+        .json(json!({ "subject": "Too late" }))
+        .await
+        .assert_status(409);
+
+    app.delete(format!("/api/v1/information-requests/{request_id}"))
+        .acting_as(&requester)
+        .await
+        .assert_status(409);
+
+    let draft = app
+        .post("/api/v1/information-requests")
+        .acting_as(&requester)
+        .json(json!({
+            "organization_id": organization.id,
+            "subject": "Disposable draft",
+            "request_body": "Draft body.",
+            "is_draft": true,
+        }))
+        .await;
+    draft.assert_created();
+    let draft_id = draft.json()["information_request"]["id"]
+        .as_u64()
+        .expect("creation response includes the request ID");
+
+    app.delete(format!("/api/v1/information-requests/{draft_id}"))
+        .acting_as(&requester)
+        .await
+        .assert_status(204);
+
+    app.get(format!("/api/v1/information-requests/{draft_id}"))
+        .acting_as(&requester)
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn hidden_requests_are_excluded_from_the_owner_list(app: Application) -> laravel::Result<()> {
+    let organization = create_organization("Hidden Office").await?;
+    let requester = User::factory().create().await?;
+
+    let response = app
+        .post("/api/v1/information-requests")
+        .acting_as(&requester)
+        .json(json!({
+            "organization_id": organization.id,
+            "subject": "Hidden records",
+            "request_body": "Please provide the public report.",
+        }))
+        .await;
+    response.assert_created();
+    let request_id = response.json()["information_request"]["id"]
+        .as_u64()
+        .expect("creation response includes the request ID");
+
+    update!(InformationRequest::query().filter(InformationRequest::id.eq(request_id)) {
+        hidden_at: Some(laravel::now().timestamp()),
+    })
+    .await?;
+
+    app.get("/api/v1/information-requests")
+        .acting_as(&requester)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 0);
+
+    app.get(format!("/api/v1/information-requests/{request_id}"))
+        .acting_as(&requester)
+        .await
+        .assert_not_found();
+
+    let moderator = User::factory().with_role(UserRole::Moderator).create().await?;
+    app.get(format!("/api/v1/information-requests/{request_id}"))
+        .acting_as(&moderator)
+        .await
+        .assert_ok();
+
+    Ok(())
 }

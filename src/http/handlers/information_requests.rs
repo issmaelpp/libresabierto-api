@@ -55,8 +55,14 @@ pub struct CreateInformationRequestEvent {
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Paginator<InformationRequest>>> {
     user.authorize(InformationRequestPolicy::view_any, ()).await?;
 
-    let requests = InformationRequest::query()
-        .filter(InformationRequest::requester_id.eq(user.id) & InformationRequest::deleted_at.is_null())
+    let mut query = InformationRequest::query()
+        .filter(InformationRequest::requester_id.eq(user.id) & InformationRequest::deleted_at.is_null());
+
+    if !user.role.can_moderate() {
+        query = query.filter(InformationRequest::hidden_at.is_null());
+    }
+
+    let requests = query
         .order_by(InformationRequest::created_at.desc())
         .order_by(InformationRequest::id.desc())
         .paginate(20)
@@ -130,7 +136,10 @@ pub async fn show(
     user.authorize(InformationRequestPolicy::view, &information_request)
         .await?;
 
-    let organization = Organization::find_or_fail(information_request.organization_id).await?;
+    let organization = Organization::query()
+        .filter(Organization::id.eq(information_request.organization_id) & Organization::deleted_at.is_null())
+        .first_or_fail()
+        .await?;
     let events = InformationRequestEvent::query()
         .filter(InformationRequestEvent::information_request_id.eq(information_request.id))
         .order_by(InformationRequestEvent::occurred_at)
@@ -146,36 +155,62 @@ pub async fn show(
 }
 
 pub async fn update(
-    Authenticated(_user): Authenticated<User>,
-    mut information_request: InformationRequest,
+    Authenticated(user): Authenticated<User>,
+    information_request: InformationRequest,
     Valid(form): Valid<UpdateInformationRequest>,
 ) -> laravel::Result<Json<InformationRequest>> {
-    if information_request.status != InformationRequestStatus::Draft {
-        return Err(conflict("Only draft information requests can be edited."));
-    }
-
     if let Sometimes::Present(org_id) = form.organization_id {
         ensure_active_organization(org_id).await?;
     }
 
-    update!(information_request { ..form }).await?;
+    let updated = db::transaction(async |_| {
+        let mut current_request = InformationRequest::query()
+            .filter(InformationRequest::id.eq(information_request.id) & InformationRequest::deleted_at.is_null())
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        user.authorize(InformationRequestPolicy::update, &current_request)
+            .await?;
 
-    Ok(Json(information_request))
+        if current_request.status != InformationRequestStatus::Draft {
+            return Err(conflict("Only draft information requests can be edited."));
+        }
+
+        update!(current_request { ..form }).await?;
+
+        Ok(current_request)
+    })
+    .await?;
+
+    Ok(Json(updated))
 }
 
 pub async fn destroy(
     Authenticated(user): Authenticated<User>,
-    mut information_request: InformationRequest,
+    information_request: InformationRequest,
 ) -> laravel::Result<NoContent> {
     user.authorize(InformationRequestPolicy::delete, &information_request)
         .await?;
 
-    if information_request.status != InformationRequestStatus::Draft {
-        return Err(conflict("Only draft information requests can be deleted."));
-    }
+    db::transaction(async |_| {
+        let mut current_request = InformationRequest::query()
+            .filter(InformationRequest::id.eq(information_request.id) & InformationRequest::deleted_at.is_null())
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        user.authorize(InformationRequestPolicy::delete, &current_request)
+            .await?;
 
-    update!(information_request {
-        deleted_at: Some(laravel::now().timestamp()),
+        if current_request.status != InformationRequestStatus::Draft {
+            return Err(conflict("Only draft information requests can be deleted."));
+        }
+
+        update!(current_request {
+            deleted_at: Some(laravel::now().timestamp()),
+        })
+        .await?;
+
+        Ok(())
     })
     .await?;
 
