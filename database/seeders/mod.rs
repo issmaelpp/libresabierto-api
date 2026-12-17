@@ -3,14 +3,24 @@ use laravel::model::create;
 
 use crate::models::User;
 
+mod licenses;
+mod organizations;
+
+pub use licenses::licenses;
+pub use organizations::organizations;
+
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
-    // User::factory().count(10).create().await?;
+    licenses().await?;
+    organizations().await?;
 
-    create!(User::factory() {
-        name: "Test User",
-        email: "test@example.com",
-    })
+    User::first_or_create(
+        User::email.eq("test@example.com"),
+        create!(User::factory() {
+            name: "Test User",
+            email: "test@example.com",
+        }),
+    )
     .await?;
 
     Ok(())
