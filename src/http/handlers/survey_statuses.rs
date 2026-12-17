@@ -1,0 +1,68 @@
+use laravel::auth::Authenticated;
+use laravel::model::update;
+use laravel::prelude::*;
+
+use crate::models::{Survey, SurveyPolicy, SurveyQuestion, SurveyStatus, User};
+use crate::support::conflict;
+
+pub async fn open(
+    Authenticated(user): Authenticated<User>,
+    mut survey: Survey,
+) -> laravel::Result<Json<Survey>> {
+    user.authorize(SurveyPolicy::publish, &survey).await?;
+
+    if survey.status == SurveyStatus::Open {
+        return Err(conflict("This survey is already open."));
+    }
+
+    let has_questions = SurveyQuestion::query()
+        .filter(SurveyQuestion::survey_id.eq(survey.id))
+        .exists()
+        .await?;
+    if !has_questions {
+        return Err(conflict("Cannot open a survey without at least one question."));
+    }
+
+    update!(survey {
+        status: SurveyStatus::Open,
+    })
+    .await?;
+
+    Ok(Json(survey))
+}
+
+pub async fn close(
+    Authenticated(user): Authenticated<User>,
+    mut survey: Survey,
+) -> laravel::Result<Json<Survey>> {
+    user.authorize(SurveyPolicy::publish, &survey).await?;
+
+    if survey.status == SurveyStatus::Closed {
+        return Err(conflict("This survey is already closed."));
+    }
+
+    update!(survey {
+        status: SurveyStatus::Closed,
+    })
+    .await?;
+
+    Ok(Json(survey))
+}
+
+pub async fn archive(
+    Authenticated(user): Authenticated<User>,
+    mut survey: Survey,
+) -> laravel::Result<Json<Survey>> {
+    user.authorize(SurveyPolicy::publish, &survey).await?;
+
+    if survey.status == SurveyStatus::Archived {
+        return Err(conflict("This survey is already archived."));
+    }
+
+    update!(survey {
+        status: SurveyStatus::Archived,
+    })
+    .await?;
+
+    Ok(Json(survey))
+}
