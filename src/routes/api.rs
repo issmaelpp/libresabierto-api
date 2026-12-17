@@ -4,7 +4,10 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::http::guards::{JwtGuard, ensure_active_account};
-use crate::http::handlers::{auth, catalogs, information_requests, tokens, users};
+use crate::http::handlers::{
+    article_comments, article_publications, article_reactions, articles, auth, catalogs, information_requests, tokens,
+    users,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
@@ -33,6 +36,10 @@ pub fn routes(route: &mut Router) {
     route.get("/tags", catalogs::tags_index);
     route.get("/organizations", catalogs::organizations_index);
     route.get("/licenses", catalogs::licenses_index);
+
+    route.get("/articles", articles::index);
+    route.get("/articles/{article}", articles::show);
+    route.get("/articles/{article}/comments", article_comments::index);
 
     route
         .middleware(Authenticate::via::<JwtGuard>())
@@ -76,6 +83,27 @@ pub fn routes(route: &mut Router) {
                     "/information-requests/{information_request}/events",
                     information_requests::store_event,
                 );
+
+                route.post("/articles", articles::store);
+                route.patch("/articles/{article}", articles::update);
+                route.delete("/articles/{article}", articles::destroy);
+                route.post(
+                    "/articles/{article}/review-submissions",
+                    article_publications::submit_review,
+                );
+                route.post("/articles/{article}/publication", article_publications::store);
+                route.delete("/articles/{article}/publication", article_publications::destroy);
+                route.post("/articles/{article}/comments", article_comments::store);
+                route.patch(
+                    "/articles/{article}/comments/{article_comment}",
+                    article_comments::update,
+                );
+                route.delete(
+                    "/articles/{article}/comments/{article_comment}",
+                    article_comments::destroy,
+                );
+                route.post("/articles/{article}/reactions", article_reactions::store);
+                route.delete("/articles/{article}/reactions/{kind}", article_reactions::destroy);
 
                 route.patch("/users/{user}/role", users::update_role);
                 route.post("/users/{user}/anonymize", users::anonymize);

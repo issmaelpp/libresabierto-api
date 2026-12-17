@@ -25,10 +25,7 @@ pub async fn submit_review(
     Ok(Json(article))
 }
 
-pub async fn store(
-    Authenticated(editor): Authenticated<User>,
-    mut article: Article,
-) -> laravel::Result<Json<Article>> {
+pub async fn store(Authenticated(editor): Authenticated<User>, mut article: Article) -> laravel::Result<Json<Article>> {
     editor.authorize(ArticlePolicy::publish, &article).await?;
 
     if article.status == ArticleStatus::Published {

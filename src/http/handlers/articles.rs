@@ -1,4 +1,4 @@
-use laravel::auth::{Auth, Authenticated};
+use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
@@ -9,9 +9,8 @@ use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
-use crate::models::{
-    Article, ArticleKind, ArticlePolicy, ArticleRevision, ArticleStatus, Category, Media, User,
-};
+use crate::http::guards::optional_user;
+use crate::models::{Article, ArticleKind, ArticlePolicy, ArticleRevision, ArticleStatus, Category, Media, User};
 
 #[laravel::query]
 pub struct ArticleFilters {
@@ -53,15 +52,16 @@ pub struct UpdateArticle {
     pub kind: Sometimes<ArticleKind>,
     pub category_id: Sometimes<Option<u64>>,
     pub cover_media_id: Sometimes<Option<u64>>,
+    #[fill(skip)]
     #[validate(max_length(500))]
     pub change_summary: Option<String>,
 }
 
 pub async fn index(
-    auth: Auth<User>,
     Query(filters): Query<ArticleFilters>,
+    request: Request,
 ) -> laravel::Result<Json<Paginator<Article>>> {
-    let viewer = auth.user().await?;
+    let viewer = optional_user(&request).await?;
     let mut query = Article::query().filter(Article::deleted_at.is_null());
 
     let can_moderate = viewer.as_ref().is_some_and(|u| u.role.can_moderate());
@@ -106,8 +106,9 @@ pub async fn index(
     Ok(Json(articles))
 }
 
-pub async fn show(auth: Auth<User>, article: Article) -> laravel::Result<Json<Value>> {
-    auth.authorize(ArticlePolicy::view, &article).await?;
+pub async fn show(article: Article, request: Request) -> laravel::Result<Json<Value>> {
+    let viewer = optional_user(&request).await?;
+    ArticlePolicy::view(viewer.as_ref(), &article).authorize()?;
 
     let revisions = ArticleRevision::query()
         .filter(ArticleRevision::article_id.eq(article.id))
@@ -191,15 +192,7 @@ pub async fn update(
     let change_summary = form.change_summary.clone();
 
     db::transaction(async |_| {
-        update!(article {
-            title: form.title,
-            excerpt: form.excerpt,
-            body: form.body,
-            kind: form.kind,
-            category_id: form.category_id,
-            cover_media_id: form.cover_media_id,
-        })
-        .await?;
+        update!(article { ..form }).await?;
 
         if content_changed {
             create!(ArticleRevision {
