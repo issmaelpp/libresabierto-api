@@ -11,3 +11,9 @@ pub struct Jwt {
     #[env("JWT_SECRET", required)]
     pub secret: String,
 }
+
+#[derive(Debug, Clone, Section)]
+pub struct SurveySecurity {
+    #[env("SURVEY_HMAC_SECRET", required)]
+    pub hmac_secret: String,
+}

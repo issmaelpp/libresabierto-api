@@ -23,6 +23,7 @@ pub fn configure() -> ApplicationBuilder {
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
             ("JWT_SECRET", "test-jwt-secret"),
+            ("SURVEY_HMAC_SECRET", "test-survey-hmac-secret"),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()
