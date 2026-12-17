@@ -5,8 +5,8 @@ use serde_json::json;
 
 use crate::http::guards::{JwtGuard, ensure_active_account};
 use crate::http::handlers::{
-    article_comments, article_publications, article_reactions, articles, auth, catalogs, information_requests, tokens,
-    users,
+    article_comments, article_publications, article_reactions, articles, auth, catalogs, dataset_publications,
+    dataset_versions, datasets, information_requests, tokens, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -40,6 +40,10 @@ pub fn routes(route: &mut Router) {
     route.get("/articles", articles::index);
     route.get("/articles/{article}", articles::show);
     route.get("/articles/{article}/comments", article_comments::index);
+
+    route.get("/datasets", datasets::index);
+    route.get("/datasets/{dataset}", datasets::show);
+    route.get("/datasets/{dataset}/versions", dataset_versions::index);
 
     route
         .middleware(Authenticate::via::<JwtGuard>())
@@ -104,6 +108,17 @@ pub fn routes(route: &mut Router) {
                 );
                 route.post("/articles/{article}/reactions", article_reactions::store);
                 route.delete("/articles/{article}/reactions/{kind}", article_reactions::destroy);
+
+                route.post("/datasets", datasets::store);
+                route.patch("/datasets/{dataset}", datasets::update);
+                route.delete("/datasets/{dataset}", datasets::destroy);
+                route.post("/datasets/{dataset}/publication", dataset_publications::store);
+                route.delete("/datasets/{dataset}/publication", dataset_publications::destroy);
+                route.post("/datasets/{dataset}/versions", dataset_versions::store);
+                route.post(
+                    "/datasets/{dataset}/versions/{dataset_version}/resources",
+                    dataset_versions::store_resource,
+                );
 
                 route.patch("/users/{user}/role", users::update_role);
                 route.post("/users/{user}/anonymize", users::anonymize);

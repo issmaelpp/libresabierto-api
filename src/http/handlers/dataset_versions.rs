@@ -1,12 +1,13 @@
-use laravel::auth::{Auth, Authenticated};
+use laravel::auth::Authenticated;
 use laravel::http::Created;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
+use crate::http::guards::optional_user;
 use crate::models::{
-    Dataset, DatasetPolicy, DatasetResource, DatasetResourceFormat, DatasetVersion, User,
+    Dataset, DatasetPolicy, DatasetResource, DatasetResourceFormat, DatasetStatus, DatasetVersion, User,
 };
 use crate::support::conflict;
 
@@ -45,8 +46,9 @@ fn default_format() -> DatasetResourceFormat {
     DatasetResourceFormat::Other
 }
 
-pub async fn index(auth: Auth<User>, dataset: Dataset) -> laravel::Result<Json<Vec<DatasetVersion>>> {
-    auth.authorize(DatasetPolicy::view, &dataset).await?;
+pub async fn index(dataset: Dataset, request: Request) -> laravel::Result<Json<Vec<DatasetVersion>>> {
+    let viewer = optional_user(&request).await?;
+    DatasetPolicy::view(viewer.as_ref(), &dataset).authorize()?;
 
     let versions = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.eq(dataset.id))
@@ -64,10 +66,13 @@ pub async fn store(
     dataset: Dataset,
     Valid(form): Valid<CreateDatasetVersion>,
 ) -> laravel::Result<Created<DatasetVersion>> {
+    if dataset.status == DatasetStatus::Archived {
+        return Err(conflict("Versions cannot be added to an archived dataset."));
+    }
+
     let duplicate = DatasetVersion::query()
         .filter(
-            DatasetVersion::dataset_id.eq(dataset.id)
-                & DatasetVersion::version_label.eq(form.version_label.as_str()),
+            DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::version_label.eq(form.version_label.as_str()),
         )
         .exists()
         .await?;
@@ -95,6 +100,9 @@ pub async fn store_resource(
     Valid(form): Valid<CreateDatasetResource>,
 ) -> laravel::Result<Created<DatasetResource>> {
     laravel::abort_if(dataset_version.dataset_id != dataset.id, 404)?;
+    if dataset.status == DatasetStatus::Archived {
+        return Err(conflict("Resources cannot be added to an archived dataset."));
+    }
 
     if form.storage_path.is_none() && form.download_url.is_none() {
         invalid!(download_url => "Either storage_path or download_url is required.");

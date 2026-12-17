@@ -1,4 +1,4 @@
-use laravel::auth::{Auth, Authenticated};
+use laravel::auth::Authenticated;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::pagination::Paginator;
@@ -8,6 +8,7 @@ use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
+use crate::http::guards::optional_user;
 use crate::models::{
     Category, Dataset, DatasetOrigin, DatasetPeriodicity, DatasetPolicy, DatasetStatus, DatasetVersion,
     InformationRequest, License, Organization, User, Zone,
@@ -74,10 +75,10 @@ pub struct UpdateDataset {
 }
 
 pub async fn index(
-    auth: Auth<User>,
     Query(filters): Query<DatasetFilters>,
+    request: Request,
 ) -> laravel::Result<Json<Paginator<Dataset>>> {
-    let viewer = auth.user().await?;
+    let viewer = optional_user(&request).await?;
     let mut query = Dataset::query().filter(Dataset::deleted_at.is_null());
 
     let can_moderate = viewer.as_ref().is_some_and(|u| u.role.can_moderate());
@@ -125,8 +126,9 @@ pub async fn index(
     Ok(Json(datasets))
 }
 
-pub async fn show(auth: Auth<User>, dataset: Dataset) -> laravel::Result<Json<Value>> {
-    auth.authorize(DatasetPolicy::view, &dataset).await?;
+pub async fn show(dataset: Dataset, request: Request) -> laravel::Result<Json<Value>> {
+    let viewer = optional_user(&request).await?;
+    DatasetPolicy::view(viewer.as_ref(), &dataset).authorize()?;
 
     let versions = DatasetVersion::query()
         .filter(DatasetVersion::dataset_id.eq(dataset.id))
@@ -147,6 +149,7 @@ pub async fn store(
     Valid(form): Valid<CreateDataset>,
 ) -> laravel::Result<Created<Dataset>> {
     validate_relations(
+        &user,
         form.organization_id,
         form.license_id,
         form.zone_id,
@@ -187,7 +190,7 @@ pub async fn store(
 }
 
 pub async fn update(
-    Authenticated(_user): Authenticated<User>,
+    Authenticated(user): Authenticated<User>,
     mut dataset: Dataset,
     Valid(form): Valid<UpdateDataset>,
 ) -> laravel::Result<Json<Dataset>> {
@@ -196,6 +199,7 @@ pub async fn update(
         Sometimes::Missing => None,
     };
     validate_relations(
+        &user,
         opt(form.organization_id),
         opt(form.license_id),
         opt(form.zone_id),
@@ -221,6 +225,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, mut dataset: Data
 }
 
 async fn validate_relations(
+    actor: &User,
     organization_id: Option<u64>,
     license_id: Option<u64>,
     zone_id: Option<u64>,
@@ -256,13 +261,16 @@ async fn validate_relations(
     {
         invalid!(category_id => "The selected category is invalid.");
     }
-    if let Some(req_id) = information_request_id
-        && !InformationRequest::query()
-            .filter(InformationRequest::id.eq(req_id) & InformationRequest::deleted_at.is_null())
-            .exists()
-            .await?
-    {
-        invalid!(information_request_id => "The selected information request is invalid.");
+    if let Some(req_id) = information_request_id {
+        let mut query = InformationRequest::query()
+            .filter(InformationRequest::id.eq(req_id) & InformationRequest::deleted_at.is_null());
+        if !actor.role.can_moderate() {
+            query =
+                query.filter(InformationRequest::requester_id.eq(actor.id) & InformationRequest::hidden_at.is_null());
+        }
+        if !query.exists().await? {
+            invalid!(information_request_id => "The selected information request is invalid.");
+        }
     }
 
     Ok(())
