@@ -22,6 +22,7 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            ("JWT_SECRET", "test-jwt-secret"),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()
