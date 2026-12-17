@@ -4,17 +4,18 @@ use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::{Sometimes, invalid};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::models::{
-    Survey, SurveyOption, SurveyPolicy, SurveyQuestion, SurveyQuestionType, SurveySubmission, User,
-};
+use crate::models::{Survey, SurveyOption, SurveyPolicy, SurveyQuestion, SurveyQuestionType, SurveySubmission, User};
 use crate::support::conflict;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[laravel::input]
+#[derive(Debug, Clone, Serialize)]
 pub struct OptionInput {
+    #[validate(required, max_length(255))]
     pub label: String,
+    #[validate(max_length(255))]
     pub value: Option<String>,
     #[serde(default)]
     pub position: i32,

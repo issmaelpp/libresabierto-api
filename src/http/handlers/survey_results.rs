@@ -1,12 +1,10 @@
 use std::collections::HashMap;
 
-use laravel::auth::Auth;
 use laravel::prelude::*;
 use serde::Serialize;
 
-use crate::models::{
-    Survey, SurveyAnswer, SurveyOption, SurveyPolicy, SurveyQuestion, SurveyQuestionType, SurveySubmission, User,
-};
+use crate::http::guards::optional_user;
+use crate::models::{Survey, SurveyAnswer, SurveyPolicy, SurveyQuestion, SurveyQuestionType, SurveySubmission};
 
 const MIN_CELL_COUNT: u64 = 5;
 
@@ -35,8 +33,9 @@ pub struct ResultCell {
     pub suppressed: bool,
 }
 
-pub async fn show(auth: Auth<User>, survey: Survey) -> laravel::Result<Json<SurveyResultsResponse>> {
-    auth.authorize(SurveyPolicy::view_results, &survey).await?;
+pub async fn show(survey: Survey, request: Request) -> laravel::Result<Json<SurveyResultsResponse>> {
+    let viewer = optional_user(&request).await?;
+    SurveyPolicy::view_results(viewer.as_ref(), &survey).authorize()?;
 
     let total_submissions = SurveySubmission::query()
         .filter(SurveySubmission::survey_id.eq(survey.id))
@@ -101,16 +100,12 @@ fn aggregate_question(question: &SurveyQuestion, answers: &[&SurveyAnswer]) -> V
             }
             question
                 .options
-                .get()
-                .map(|opts: &[SurveyOption]| {
-                    opts.iter()
-                        .map(|opt| {
-                            let raw = counts.get(&opt.id).copied().unwrap_or(0);
-                            build_cell(opt.id.to_string(), opt.label.clone(), raw)
-                        })
-                        .collect()
+                .iter()
+                .map(|opt| {
+                    let raw = counts.get(&opt.id).copied().unwrap_or(0);
+                    build_cell(opt.id.to_string(), opt.label.clone(), raw)
                 })
-                .unwrap_or_default()
+                .collect()
         }
         SurveyQuestionType::Boolean => {
             let mut trues = 0_u64;

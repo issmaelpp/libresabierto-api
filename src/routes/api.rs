@@ -6,7 +6,8 @@ use serde_json::json;
 use crate::http::guards::{JwtGuard, ensure_active_account};
 use crate::http::handlers::{
     article_comments, article_publications, article_reactions, articles, auth, catalogs, dataset_publications,
-    dataset_versions, datasets, information_requests, tokens, users,
+    dataset_versions, datasets, information_requests, survey_questions, survey_results, survey_statuses,
+    survey_submissions, surveys, tokens, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -44,6 +45,10 @@ pub fn routes(route: &mut Router) {
     route.get("/datasets", datasets::index);
     route.get("/datasets/{dataset}", datasets::show);
     route.get("/datasets/{dataset}/versions", dataset_versions::index);
+
+    route.get("/surveys", surveys::index);
+    route.get("/surveys/{survey}", surveys::show);
+    route.get("/surveys/{survey}/results", survey_results::show);
 
     route
         .middleware(Authenticate::via::<JwtGuard>())
@@ -119,6 +124,23 @@ pub fn routes(route: &mut Router) {
                     "/datasets/{dataset}/versions/{dataset_version}/resources",
                     dataset_versions::store_resource,
                 );
+
+                route.post("/surveys", surveys::store);
+                route.patch("/surveys/{survey}", surveys::update);
+                route.delete("/surveys/{survey}", surveys::destroy);
+                route.post("/surveys/{survey}/open", survey_statuses::open);
+                route.post("/surveys/{survey}/close", survey_statuses::close);
+                route.post("/surveys/{survey}/archive", survey_statuses::archive);
+                route.post("/surveys/{survey}/questions", survey_questions::store);
+                route.patch(
+                    "/surveys/{survey}/questions/{survey_question}",
+                    survey_questions::update,
+                );
+                route.delete(
+                    "/surveys/{survey}/questions/{survey_question}",
+                    survey_questions::destroy,
+                );
+                route.post("/surveys/{survey}/submissions", survey_submissions::store);
 
                 route.patch("/users/{user}/role", users::update_role);
                 route.post("/users/{user}/anonymize", users::anonymize);
