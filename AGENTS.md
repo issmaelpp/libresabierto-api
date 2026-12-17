@@ -38,6 +38,12 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 
 - Before implementing survey, moderation, reputation, information-request, or account-anonymization behavior, follow the pending rules in [docs/reglas-de-aplicacion.md](docs/reglas-de-aplicacion.md). Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
 
+## Workflow and Git documentation
+
+- [docs/README.md](docs/README.md) — documentation index and quick start.
+- [docs/flujo-de-trabajo.md](docs/flujo-de-trabajo.md) — day-to-day branch, commit, PR, CI, and merge workflow.
+- [docs/git-y-commits.md](docs/git-y-commits.md) — branch naming, Conventional Commits, and module implementation guidelines.
+
 ## Skills
 
 Load the relevant skill under `.agents/skills/` when working on these areas:
