@@ -34,6 +34,10 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - Write expressive, direct, idiomatic Rust. Favor clear domain names, short cohesive functions, and shallow structure over layers of indirection (no speculative repositories or abstract wrappers). Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`app.get`, `app.post`, etc.) with subsystem fakes (`queue::fake`, `mail::fake`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
 
+## Application invariants
+
+- Before implementing survey, moderation, reputation, information-request, or account-anonymization behavior, follow the pending rules in [docs/reglas-de-aplicacion.md](docs/reglas-de-aplicacion.md). Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
+
 ## Skills
 
 Load the relevant skill under `.agents/skills/` when working on these areas:
