@@ -1,0 +1,2603 @@
+openapi: 3.1.0
+info:
+  title: LibreSabierto API
+  version: 1.0.0
+  description: |
+    REST API for LibreSabierto under `/api/v1`.
+    See `docs/api-contract.md` for transport, error, date, pagination, rate limit and role rules.
+servers:
+  - url: /
+tags:
+  - name: System
+  - name: Auth
+  - name: Account
+  - name: Tokens
+  - name: Users
+  - name: Catalogs
+  - name: Articles
+  - name: Datasets
+  - name: Surveys
+  - name: Analyses
+  - name: Information Requests
+  - name: Reports
+  - name: Moderation
+paths:
+  /api/v1/version:
+    get:
+      tags: [System]
+      summary: Framework version
+      responses:
+        "200":
+          description: Version payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  laravel:
+                    type: string
+  /api/v1/openapi.yaml:
+    get:
+      tags: [System]
+      summary: OpenAPI 3.1 specification as YAML
+      responses:
+        "200":
+          description: YAML document
+          content:
+            application/yaml:
+              schema:
+                type: string
+  /api/v1/openapi.json:
+    get:
+      tags: [System]
+      summary: OpenAPI 3.1 specification as JSON
+      responses:
+        "200":
+          description: JSON document
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/v1/register:
+    post:
+      tags: [Auth]
+      summary: Register an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, username, password, password_confirmation]
+              properties:
+                name: { type: string, maxLength: 255 }
+                email: { type: string, format: email }
+                username: { type: string, minLength: 3, maxLength: 50 }
+                password: { type: string, format: password }
+                password_confirmation: { type: string, format: password }
+      responses:
+        "201":
+          description: Account and bearer token created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/v1/login:
+    post:
+      tags: [Auth]
+      summary: Log in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: Bearer token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/v1/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/v1/reset-password:
+    post:
+      tags: [Auth]
+      summary: Reset a password with an email token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, token, password, password_confirmation]
+              properties:
+                email: { type: string, format: email }
+                token: { type: string }
+                password: { type: string, format: password }
+                password_confirmation: { type: string, format: password }
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/v1/email/verify/{id}/{hash}:
+    get:
+      tags: [Auth]
+      summary: Verify an email address from a signed link
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: hash, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/v1/me:
+    get:
+      tags: [Account]
+      summary: Current user profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [Account]
+      summary: Update own profile fields
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 255 }
+                bio: { type: string, nullable: true, maxLength: 1000 }
+                zone_id: { type: integer, format: int64, nullable: true }
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/me/password:
+    patch:
+      tags: [Account]
+      summary: Change own password
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, password, password_confirmation]
+              properties:
+                current_password: { type: string, format: password }
+                password: { type: string, format: password }
+                password_confirmation: { type: string, format: password }
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/v1/me/email:
+    patch:
+      tags: [Account]
+      summary: Change own email address
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, email]
+              properties:
+                current_password: { type: string, format: password }
+                email: { type: string, format: email }
+      responses:
+        "200":
+          description: Email updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  user: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/v1/me/anonymize:
+    post:
+      tags: [Account]
+      summary: Anonymize own account
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, confirmation]
+              properties:
+                current_password: { type: string, format: password }
+                confirmation: { type: string, enum: ["ANONYMIZE"] }
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/v1/me/reports:
+    get:
+      tags: [Reports]
+      summary: List reports created by the current user
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Paginated reports
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current token
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/logout-all:
+    post:
+      tags: [Auth]
+      summary: Revoke all active tokens
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/email/verification-notification:
+    post:
+      tags: [Auth]
+      summary: Resend the verification email
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/v1/tokens:
+    get:
+      tags: [Tokens]
+      summary: List own API tokens
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Paginated token summaries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/tokens/{api_token}:
+    delete:
+      tags: [Tokens]
+      summary: Revoke one own token
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: api_token, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Token revoked }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/users/{user}:
+    get:
+      tags: [Users]
+      summary: Public profile
+      parameters:
+        - { name: user, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Public user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicUser" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/users/{user}/role:
+    patch:
+      tags: [Users]
+      summary: Change a user role (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: user, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { $ref: "#/components/schemas/UserRole" }
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicUser" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/users/{user}/anonymize:
+    post:
+      tags: [Users]
+      summary: Anonymize a user account
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: user, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/zones:
+    get:
+      tags: [Catalogs]
+      summary: List zones
+      responses:
+        "200":
+          description: Paginated zones
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+    post:
+      tags: [Catalogs]
+      summary: Create a zone (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateZone" }
+      responses:
+        "201":
+          description: Created zone
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Zone" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/zones/{zone}:
+    patch:
+      tags: [Catalogs]
+      summary: Update a zone (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: zone, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 255 }
+                slug: { type: string, maxLength: 255 }
+                kind: { $ref: "#/components/schemas/ZoneKind" }
+                parent_id: { type: integer, format: int64, nullable: true }
+                description: { type: string, maxLength: 2000, nullable: true }
+      responses:
+        "200":
+          description: Updated zone
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Zone" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Catalogs]
+      summary: Delete a zone (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: zone, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/categories:
+    get:
+      tags: [Catalogs]
+      summary: List categories
+      responses:
+        "200":
+          description: Paginated categories
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+    post:
+      tags: [Catalogs]
+      summary: Create a category (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateCategory" }
+      responses:
+        "201":
+          description: Created category
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/categories/{category}:
+    patch:
+      tags: [Catalogs]
+      summary: Update a category (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: category, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 255 }
+                slug: { type: string, maxLength: 255 }
+                description: { type: string, maxLength: 2000, nullable: true }
+      responses:
+        "200":
+          description: Updated category
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Catalogs]
+      summary: Delete a category (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: category, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/tags:
+    get:
+      tags: [Catalogs]
+      summary: List tags
+      responses:
+        "200":
+          description: Paginated tags
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+    post:
+      tags: [Catalogs]
+      summary: Create a tag (collaborator+)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 100 }
+                slug: { type: string, maxLength: 100 }
+      responses:
+        "201":
+          description: Created tag
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tag" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/tags/{tag}:
+    patch:
+      tags: [Catalogs]
+      summary: Update a tag (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: tag, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 100 }
+                slug: { type: string, maxLength: 100 }
+      responses:
+        "200":
+          description: Updated tag
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tag" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Catalogs]
+      summary: Delete a tag (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: tag, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/organizations:
+    get:
+      tags: [Catalogs]
+      summary: List organizations
+      responses:
+        "200":
+          description: Paginated organizations
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+    post:
+      tags: [Catalogs]
+      summary: Create an organization (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateOrganization" }
+      responses:
+        "201":
+          description: Created organization
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Organization" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/organizations/{organization}:
+    patch:
+      tags: [Catalogs]
+      summary: Update an organization (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: organization, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 255 }
+                slug: { type: string, maxLength: 255 }
+                kind: { $ref: "#/components/schemas/OrganizationKind" }
+                parent_id: { type: integer, format: int64, nullable: true }
+                website: { type: string, format: uri, maxLength: 500, nullable: true }
+                description: { type: string, maxLength: 2000, nullable: true }
+      responses:
+        "200":
+          description: Updated organization
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Organization" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Catalogs]
+      summary: Delete an organization (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: organization, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/licenses:
+    get:
+      tags: [Catalogs]
+      summary: List licenses
+      responses:
+        "200":
+          description: Paginated licenses
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+    post:
+      tags: [Catalogs]
+      summary: Create a license (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateLicense" }
+      responses:
+        "201":
+          description: Created license
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/License" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/licenses/{license}:
+    patch:
+      tags: [Catalogs]
+      summary: Update a license (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: license, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 255 }
+                spdx_id: { type: string, maxLength: 100, nullable: true }
+                url: { type: string, format: uri, maxLength: 500, nullable: true }
+                allows_commercial_use: { type: boolean }
+                allows_modifications: { type: boolean }
+      responses:
+        "200":
+          description: Updated license
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/License" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Catalogs]
+      summary: Delete a license (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: license, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/articles:
+    get:
+      tags: [Articles]
+      summary: List articles
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ArticleStatus" } }
+        - { name: kind, in: query, schema: { $ref: "#/components/schemas/ArticleKind" } }
+        - { name: category_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: mine, in: query, schema: { type: boolean } }
+        - { name: include_hidden, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Paginated articles
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Articles]
+      summary: Create a draft article
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateArticle" }
+      responses:
+        "201":
+          description: Created article
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Article" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/articles/{article}:
+    get:
+      tags: [Articles]
+      summary: Show an article and its revisions
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Article with revisions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  article: { $ref: "#/components/schemas/Article" }
+                  revisions:
+                    type: array
+                    items: { type: object }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Articles]
+      summary: Update an article
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 255 }
+                excerpt: { type: string, nullable: true, maxLength: 1000 }
+                body: { type: string, maxLength: 100000 }
+                kind: { $ref: "#/components/schemas/ArticleKind" }
+                category_id: { type: integer, format: int64, nullable: true }
+                cover_media_id: { type: integer, format: int64, nullable: true }
+                change_summary: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: Updated article
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Article" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Articles]
+      summary: Delete an article
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/articles/{article}/comments:
+    get:
+      tags: [Articles]
+      summary: List comments of an article
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Paginated comments
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Articles]
+      summary: Add a comment to a published article
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                parent_id: { type: integer, format: int64, nullable: true }
+                body: { type: string, maxLength: 5000 }
+      responses:
+        "201":
+          description: Created comment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArticleComment" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/articles/{article}/comments/{article_comment}:
+    patch:
+      tags: [Articles]
+      summary: Edit an own comment
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: article_comment, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, maxLength: 5000 }
+      responses:
+        "200":
+          description: Updated comment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArticleComment" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Articles]
+      summary: Delete a comment
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: article_comment, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/articles/{article}/reactions:
+    post:
+      tags: [Articles]
+      summary: Add a reaction to a published article
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [useful, important] }
+      responses:
+        "201":
+          description: Created reaction
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArticleReaction" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/articles/{article}/reactions/{kind}:
+    delete:
+      tags: [Articles]
+      summary: Remove an own reaction
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [useful, important] } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/articles/{article}/review-submissions:
+    post:
+      tags: [Articles]
+      summary: Submit a draft article for review
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Article in review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Article" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/articles/{article}/publication:
+    post:
+      tags: [Articles]
+      summary: Publish an article (editor/admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Published article
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Article" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Articles]
+      summary: Archive an article (editor/admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Archived article
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Article" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/datasets:
+    get:
+      tags: [Datasets]
+      summary: List datasets
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/DatasetStatus" } }
+        - { name: organization_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: zone_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: category_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: mine, in: query, schema: { type: boolean } }
+        - { name: include_hidden, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Paginated datasets
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Datasets]
+      summary: Create a draft dataset
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateDataset" }
+      responses:
+        "201":
+          description: Created dataset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dataset" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/datasets/{dataset}:
+    get:
+      tags: [Datasets]
+      summary: Show a dataset and its versions
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Dataset with versions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dataset: { $ref: "#/components/schemas/Dataset" }
+                  versions:
+                    type: array
+                    items: { $ref: "#/components/schemas/DatasetVersion" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Datasets]
+      summary: Update a dataset
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 255 }
+                description: { type: string, nullable: true, maxLength: 10000 }
+                organization_id: { type: integer, format: int64, nullable: true }
+                license_id: { type: integer, format: int64, nullable: true }
+                zone_id: { type: integer, format: int64, nullable: true }
+                category_id: { type: integer, format: int64, nullable: true }
+                information_request_id: { type: integer, format: int64, nullable: true }
+                periodicity: { $ref: "#/components/schemas/DatasetPeriodicity" }
+                origin: { $ref: "#/components/schemas/DatasetOrigin" }
+                source_url: { type: string, nullable: true, maxLength: 500 }
+      responses:
+        "200":
+          description: Updated dataset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dataset" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Datasets]
+      summary: Delete a dataset
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/datasets/{dataset}/publication:
+    post:
+      tags: [Datasets]
+      summary: Publish a dataset
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Published dataset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dataset" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Datasets]
+      summary: Archive a dataset
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Archived dataset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dataset" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/datasets/{dataset}/versions:
+    get:
+      tags: [Datasets]
+      summary: List versions of a dataset
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Versions with resources
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DatasetVersion" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Datasets]
+      summary: Create a dataset version
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version_label]
+              properties:
+                version_label: { type: string, maxLength: 100 }
+                description: { type: string, nullable: true, maxLength: 5000 }
+                published_at: { type: string, format: date-time, nullable: true }
+      responses:
+        "201":
+          description: Created version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DatasetVersion" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/datasets/{dataset}/versions/{dataset_version}/resources:
+    post:
+      tags: [Datasets]
+      summary: Add a resource to a dataset version
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: dataset_version, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 255 }
+                description: { type: string, nullable: true, maxLength: 5000 }
+                format: { type: string, enum: [csv, json, xlsx, pdf, geojson, xml, other] }
+                mime_type: { type: string, nullable: true, maxLength: 255 }
+                storage_path: { type: string, nullable: true, maxLength: 500 }
+                download_url: { type: string, format: uri, nullable: true, maxLength: 500 }
+                size_bytes: { type: integer, format: int64, minimum: 0, nullable: true }
+                checksum: { type: string, nullable: true, maxLength: 128 }
+      responses:
+        "201":
+          description: Created resource
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DatasetResource" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/surveys:
+    get:
+      tags: [Surveys]
+      summary: List surveys
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/SurveyStatus" } }
+        - { name: zone_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: mine, in: query, schema: { type: boolean } }
+        - { name: include_hidden, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Paginated surveys
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Surveys]
+      summary: Create a draft survey
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSurvey" }
+      responses:
+        "201":
+          description: Created survey
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Survey" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/surveys/{survey}:
+    get:
+      tags: [Surveys]
+      summary: Show a survey and its questions
+      parameters:
+        - { name: survey, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Survey with questions and options
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  survey: { $ref: "#/components/schemas/Survey" }
+                  questions:
+                    type: array
+                    items: { $ref: "#/components/schemas/SurveyQuestion" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Surveys]
+      summary: Update a survey
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: survey, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 255 }
+                description: { type: string, nullable: true, maxLength: 10000 }
+                zone_id: { type: integer, format: int64, nullable: true }
+                response_mode: { type: string, enum: [anonymous, identified] }
+                results_visibility: { type: string, enum: [public, after_close, private] }
+                starts_at: { type: string, format: date-time, nullable: true }
+                ends_at: { type: string, format: date-time, nullable: true }
+      responses:
+        "200":
+          description: Updated survey
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Survey" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Surveys]
+      summary: Delete a survey
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: survey, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/surveys/{survey}/open:
+    post:
+      tags: [Surveys]
+      summary: Open a survey
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: survey, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Opened survey
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Survey" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/surveys/{survey}/close:
+    post:
+      tags: [Surveys]
+      summary: Close a survey
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: survey, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Closed survey
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Survey" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/surveys/{survey}/archive:
+    post:
+      tags: [Surveys]
+      summary: Archive a survey
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: survey, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Archived survey
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Survey" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/surveys/{survey}/questions:
+    post:
+      tags: [Surveys]
+      summary: Add a question to a survey
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: survey, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt, question_type]
+              properties:
+                prompt: { type: string, maxLength: 2000 }
+                help_text: { type: string, nullable: true, maxLength: 2000 }
+                question_type: { $ref: "#/components/schemas/SurveyQuestionType" }
+                required: { type: boolean }
+                position: { type: integer }
+                scale_min: { type: integer, nullable: true }
+                scale_max: { type: integer, nullable: true }
+                options:
+                  type: array
+                  items:
+                    type: object
+                    required: [label]
+                    properties:
+                      label: { type: string, maxLength: 255 }
+                      value: { type: string, nullable: true, maxLength: 255 }
+                      position: { type: integer }
+      responses:
+        "201":
+          description: Created question with options
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  question: { $ref: "#/components/schemas/SurveyQuestion" }
+                  options:
+                    type: array
+                    items: { type: object }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/surveys/{survey}/questions/{survey_question}:
+    patch:
+      tags: [Surveys]
+      summary: Update a survey question
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: survey, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: survey_question, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prompt: { type: string, maxLength: 2000 }
+                help_text: { type: string, nullable: true, maxLength: 2000 }
+                required: { type: boolean }
+                position: { type: integer }
+                scale_min: { type: integer, nullable: true }
+                scale_max: { type: integer, nullable: true }
+      responses:
+        "200":
+          description: Updated question
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SurveyQuestion" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Surveys]
+      summary: Delete a survey question
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: survey, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: survey_question, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/surveys/{survey}/submissions:
+    post:
+      tags: [Surveys]
+      summary: Submit a response to an open survey
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: survey, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answers]
+              properties:
+                answers:
+                  type: array
+                  items:
+                    type: object
+                    required: [question_id]
+                    properties:
+                      question_id: { type: integer, format: int64 }
+                      option_id: { type: integer, format: int64, nullable: true }
+                      option_ids:
+                        type: array
+                        nullable: true
+                        items: { type: integer, format: int64 }
+                      zone_id: { type: integer, format: int64, nullable: true }
+                      value_text: { type: string, nullable: true }
+                      value_number: { type: number, nullable: true }
+                      value_boolean: { type: boolean, nullable: true }
+                      value_date: { type: string, format: date, nullable: true }
+      responses:
+        "201":
+          description: Submission accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submitted: { type: boolean }
+                  survey_id: { type: integer, format: int64 }
+                  response_mode: { type: string, enum: [anonymous, identified] }
+                  submitted_on: { type: string, format: date, nullable: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/surveys/{survey}/results:
+    get:
+      tags: [Surveys]
+      summary: Aggregated survey results with cell suppression
+      parameters:
+        - { name: survey, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Aggregated results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SurveyResults" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/analyses:
+    get:
+      tags: [Analyses]
+      summary: List analyses
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/AnalysisStatus" } }
+        - { name: zone_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: mine, in: query, schema: { type: boolean } }
+        - { name: include_hidden, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Paginated analyses
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Analyses]
+      summary: Create a draft analysis
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateAnalysis" }
+      responses:
+        "201":
+          description: Created analysis
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Analysis" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/analyses/{analysis}:
+    get:
+      tags: [Analyses]
+      summary: Show an analysis and its claims
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Analysis with claims
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  analysis: { $ref: "#/components/schemas/Analysis" }
+                  claims:
+                    type: array
+                    items: { $ref: "#/components/schemas/AnalysisClaim" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Analyses]
+      summary: Update an analysis
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 255 }
+                summary: { type: string, nullable: true, maxLength: 2000 }
+                body: { type: string, nullable: true, maxLength: 100000 }
+                zone_id: { type: integer, format: int64, nullable: true }
+      responses:
+        "200":
+          description: Updated analysis
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Analysis" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Analyses]
+      summary: Delete an analysis
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/analyses/{analysis}/open:
+    post:
+      tags: [Analyses]
+      summary: Open an analysis for contributions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Opened analysis
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Analysis" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/analyses/{analysis}/publication:
+    post:
+      tags: [Analyses]
+      summary: Publish an analysis
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Published analysis
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Analysis" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Analyses]
+      summary: Archive an analysis
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Archived analysis
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Analysis" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/analyses/{analysis}/claims:
+    post:
+      tags: [Analyses]
+      summary: Add a claim to an analysis
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, body]
+              properties:
+                kind: { type: string, enum: [hypothesis, conclusion] }
+                title: { type: string, nullable: true, maxLength: 255 }
+                body: { type: string, maxLength: 10000 }
+      responses:
+        "201":
+          description: Created claim
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnalysisClaim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/analyses/{analysis}/claims/{analysis_claim}:
+    patch:
+      tags: [Analyses]
+      summary: Update a claim
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: analysis_claim, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, nullable: true, maxLength: 255 }
+                body: { type: string, maxLength: 10000 }
+      responses:
+        "200":
+          description: Updated claim
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnalysisClaim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/analyses/{analysis}/claims/{analysis_claim}/reviews:
+    post:
+      tags: [Analyses]
+      summary: Review a claim
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: analysis_claim, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [verdict]
+              properties:
+                verdict: { type: string, enum: [agree, disagree, needs_evidence] }
+                comment: { type: string, nullable: true, maxLength: 5000 }
+      responses:
+        "201":
+          description: Created review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClaimReview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/analyses/{analysis}/comments:
+    get:
+      tags: [Analyses]
+      summary: List comments of an analysis
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Paginated comments
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Analyses]
+      summary: Add a comment to an analysis
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                parent_id: { type: integer, format: int64, nullable: true }
+                body: { type: string, maxLength: 5000 }
+      responses:
+        "201":
+          description: Created comment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnalysisComment" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/analyses/{analysis}/comments/{analysis_comment}:
+    patch:
+      tags: [Analyses]
+      summary: Edit an own analysis comment
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: analysis_comment, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, maxLength: 5000 }
+      responses:
+        "200":
+          description: Updated comment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnalysisComment" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Analyses]
+      summary: Delete an analysis comment
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: analysis, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: analysis_comment, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/information-requests:
+    get:
+      tags: [Information Requests]
+      summary: List own information requests
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Paginated information requests
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Information Requests]
+      summary: Create an information request (or draft)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organization_id, subject, request_body]
+              properties:
+                organization_id: { type: integer, format: int64 }
+                subject: { type: string, maxLength: 255 }
+                request_body: { type: string, maxLength: 20000 }
+                legal_basis: { type: string, nullable: true, maxLength: 500 }
+                is_draft: { type: boolean, default: false }
+      responses:
+        "201":
+          description: Created request and initial event
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  information_request: { $ref: "#/components/schemas/InformationRequest" }
+                  event:
+                    allOf:
+                      - $ref: "#/components/schemas/InformationRequestEvent"
+                    nullable: true
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/information-requests/{information_request}:
+    get:
+      tags: [Information Requests]
+      summary: Show an owned request with organization and timeline
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: information_request, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Request detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  information_request: { $ref: "#/components/schemas/InformationRequest" }
+                  organization: { $ref: "#/components/schemas/Organization" }
+                  events:
+                    type: array
+                    items: { $ref: "#/components/schemas/InformationRequestEvent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Information Requests]
+      summary: Edit a draft information request
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: information_request, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                organization_id: { type: integer, format: int64 }
+                subject: { type: string, maxLength: 255 }
+                request_body: { type: string, maxLength: 20000 }
+                legal_basis: { type: string, nullable: true, maxLength: 500 }
+      responses:
+        "200":
+          description: Updated request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InformationRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Information Requests]
+      summary: Delete a draft information request
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: information_request, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/information-requests/{information_request}/events:
+    post:
+      tags: [Information Requests]
+      summary: Append a timeline event
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: information_request, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind:
+                  type: string
+                  enum:
+                    - submitted
+                    - acknowledged
+                    - partially_answered
+                    - answered
+                    - rejected
+                    - no_response
+                    - deadline_extended
+                    - appealed
+                    - closed
+                    - note
+                note: { type: string, nullable: true, maxLength: 10000 }
+                new_due_at: { type: string, format: date-time, nullable: true }
+      responses:
+        "201":
+          description: Created event
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InformationRequestEvent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/reports:
+    get:
+      tags: [Reports]
+      summary: List all reports (moderator/admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, reviewing, resolved, dismissed] } }
+        - { name: target_type, in: query, schema: { type: string, enum: [article, article_comment, analysis, analysis_comment, analysis_claim, dataset, survey, information_request, user] } }
+      responses:
+        "200":
+          description: Paginated reports
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Reports]
+      summary: Report a target
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_type, target_id, reason]
+              properties:
+                target_type: { type: string, enum: [article, article_comment, analysis, analysis_comment, analysis_claim, dataset, survey, information_request, user] }
+                target_id: { type: integer, format: int64 }
+                reason: { type: string, enum: [spam, misinformation, harassment, privacy, copyright, off_topic, other] }
+                details: { type: string, nullable: true, maxLength: 5000 }
+      responses:
+        "201":
+          description: Created report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/reports/{report}:
+    get:
+      tags: [Reports]
+      summary: Show a report (reporter or moderator/admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: report, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/moderation/actions:
+    get:
+      tags: [Moderation]
+      summary: List moderation actions (moderator/admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: target_type, in: query, schema: { type: string, enum: [article, article_comment, analysis, analysis_comment, analysis_claim, dataset, survey, information_request, user] } }
+        - { name: target_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: action_type, in: query, schema: { type: string, enum: [warn, hide, restore, suspend_user, unsuspend_user, dismiss_report] } }
+      responses:
+        "200":
+          description: Paginated moderation actions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Paginator" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Moderation]
+      summary: Apply a moderation action (moderator/admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_type, target_id, action_type]
+              properties:
+                report_id: { type: integer, format: int64, nullable: true }
+                target_type: { type: string, enum: [article, article_comment, analysis, analysis_comment, analysis_claim, dataset, survey, information_request, user] }
+                target_id: { type: integer, format: int64 }
+                action_type: { type: string, enum: [warn, hide, restore, suspend_user, unsuspend_user, dismiss_report] }
+                reason: { type: string, nullable: true, maxLength: 5000 }
+      responses:
+        "201":
+          description: Created moderation action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModerationAction" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Message:
+      description: Action confirmation
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+    Unauthorized:
+      description: Unauthenticated
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorMessage" }
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorMessage" }
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorMessage" }
+    Conflict:
+      description: Domain state conflict
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorMessage" }
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ValidationError" }
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema: { type: integer }
+        X-RateLimit-Limit:
+          schema: { type: integer }
+        X-RateLimit-Remaining:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorMessage" }
+  schemas:
+    ErrorMessage:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    ValidationError:
+      type: object
+      required: [message, errors]
+      properties:
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+    Paginator:
+      type: object
+      properties:
+        current_page: { type: integer }
+        data:
+          type: array
+          items: {}
+        first_page_url: { type: string }
+        from: { type: integer, nullable: true }
+        last_page: { type: integer }
+        last_page_url: { type: string }
+        links:
+          type: array
+          items:
+            type: object
+            properties:
+              url: { type: string, nullable: true }
+              label: { type: string }
+              page: { type: integer, nullable: true }
+              active: { type: boolean }
+        next_page_url: { type: string, nullable: true }
+        path: { type: string }
+        per_page: { type: integer }
+        prev_page_url: { type: string, nullable: true }
+        to: { type: integer, nullable: true }
+        total: { type: integer }
+    UserRole:
+      type: string
+      enum: [citizen, collaborator, editor, moderator, admin]
+    User:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        email: { type: string, format: email }
+        username: { type: string }
+        email_verified_at: { type: string, format: date-time, nullable: true }
+        role: { $ref: "#/components/schemas/UserRole" }
+        zone_id: { type: integer, format: int64, nullable: true }
+        bio: { type: string, nullable: true }
+        reputation_points: { type: integer }
+        suspended_at: { type: string, format: date-time, nullable: true }
+        anonymized_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    PublicUser:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        username: { type: string }
+        bio: { type: string, nullable: true }
+        role: { $ref: "#/components/schemas/UserRole" }
+        zone_id: { type: integer, format: int64, nullable: true }
+        reputation_points: { type: integer }
+        anonymized_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    AuthResponse:
+      type: object
+      properties:
+        token: { type: string }
+        token_type: { type: string, enum: [Bearer] }
+        expires_at: { type: string, format: date-time }
+        user: { $ref: "#/components/schemas/User" }
+    ZoneKind:
+      type: string
+      enum: [city, neighborhood, rural_area, other]
+    OrganizationKind:
+      type: string
+      enum: [state, municipality, university, ngo, international, community, other]
+    ArticleStatus:
+      type: string
+      enum: [draft, in_review, published, archived]
+    ArticleKind:
+      type: string
+      enum: [news, chronicle, opinion, fact_check, investigation]
+    Article:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        author_id: { type: integer, format: int64 }
+        editor_id: { type: integer, format: int64, nullable: true }
+        category_id: { type: integer, format: int64, nullable: true }
+        cover_media_id: { type: integer, format: int64, nullable: true }
+        title: { type: string }
+        slug: { type: string }
+        excerpt: { type: string, nullable: true }
+        body: { type: string }
+        kind: { $ref: "#/components/schemas/ArticleKind" }
+        status: { $ref: "#/components/schemas/ArticleStatus" }
+        published_at: { type: string, format: date-time, nullable: true }
+        hidden_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    CreateArticle:
+      type: object
+      required: [title, body, kind]
+      properties:
+        title: { type: string, maxLength: 255 }
+        slug: { type: string, maxLength: 255 }
+        excerpt: { type: string, nullable: true, maxLength: 1000 }
+        body: { type: string, maxLength: 100000 }
+        kind: { $ref: "#/components/schemas/ArticleKind" }
+        category_id: { type: integer, format: int64, nullable: true }
+        cover_media_id: { type: integer, format: int64, nullable: true }
+    ArticleComment:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        article_id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        parent_id: { type: integer, format: int64, nullable: true }
+        body: { type: string }
+        hidden_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    ArticleReaction:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        article_id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        kind: { type: string, enum: [useful, important] }
+    DatasetStatus:
+      type: string
+      enum: [draft, published, archived]
+    DatasetPeriodicity:
+      type: string
+      enum: [unknown, daily, weekly, monthly, quarterly, yearly, irregular, static]
+    DatasetOrigin:
+      type: string
+      enum: [official_publication, information_request, community_collected, survey_derived, derived, other]
+    Dataset:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        owner_id: { type: integer, format: int64 }
+        organization_id: { type: integer, format: int64, nullable: true }
+        license_id: { type: integer, format: int64, nullable: true }
+        zone_id: { type: integer, format: int64, nullable: true }
+        category_id: { type: integer, format: int64, nullable: true }
+        information_request_id: { type: integer, format: int64, nullable: true }
+        title: { type: string }
+        slug: { type: string }
+        description: { type: string, nullable: true }
+        status: { $ref: "#/components/schemas/DatasetStatus" }
+        periodicity: { $ref: "#/components/schemas/DatasetPeriodicity" }
+        origin: { $ref: "#/components/schemas/DatasetOrigin" }
+        source_url: { type: string, nullable: true }
+        published_at: { type: string, format: date-time, nullable: true }
+        hidden_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    CreateDataset:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, maxLength: 255 }
+        slug: { type: string, maxLength: 255 }
+        description: { type: string, nullable: true, maxLength: 10000 }
+        organization_id: { type: integer, format: int64, nullable: true }
+        license_id: { type: integer, format: int64, nullable: true }
+        zone_id: { type: integer, format: int64, nullable: true }
+        category_id: { type: integer, format: int64, nullable: true }
+        information_request_id: { type: integer, format: int64, nullable: true }
+        periodicity: { $ref: "#/components/schemas/DatasetPeriodicity" }
+        origin: { $ref: "#/components/schemas/DatasetOrigin" }
+        source_url: { type: string, format: uri, nullable: true, maxLength: 500 }
+    DatasetVersion:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        dataset_id: { type: integer, format: int64 }
+        created_by_id: { type: integer, format: int64 }
+        version_label: { type: string }
+        description: { type: string, nullable: true }
+        published_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        resources:
+          type: array
+          items: { $ref: "#/components/schemas/DatasetResource" }
+    DatasetResource:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        dataset_version_id: { type: integer, format: int64 }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        format: { type: string, enum: [csv, json, xlsx, pdf, geojson, xml, other] }
+        mime_type: { type: string, nullable: true }
+        storage_path: { type: string, nullable: true }
+        download_url: { type: string, nullable: true }
+        size_bytes: { type: integer, format: int64, nullable: true }
+        checksum: { type: string, nullable: true }
+    SurveyStatus:
+      type: string
+      enum: [draft, open, closed, archived]
+    SurveyQuestionType:
+      type: string
+      enum: [text, textarea, number, boolean, single_choice, multiple_choice, date, rating, zone]
+    Survey:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        creator_id: { type: integer, format: int64 }
+        zone_id: { type: integer, format: int64, nullable: true }
+        title: { type: string }
+        slug: { type: string }
+        description: { type: string, nullable: true }
+        status: { $ref: "#/components/schemas/SurveyStatus" }
+        response_mode: { type: string, enum: [anonymous, identified] }
+        results_visibility: { type: string, enum: [public, after_close, private] }
+        starts_at: { type: string, format: date-time, nullable: true }
+        ends_at: { type: string, format: date-time, nullable: true }
+        hidden_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    CreateSurvey:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, maxLength: 255 }
+        slug: { type: string, maxLength: 255 }
+        description: { type: string, nullable: true, maxLength: 10000 }
+        zone_id: { type: integer, format: int64, nullable: true }
+        response_mode: { type: string, enum: [anonymous, identified], default: anonymous }
+        results_visibility: { type: string, enum: [public, after_close, private], default: after_close }
+        starts_at: { type: string, format: date-time, nullable: true }
+        ends_at: { type: string, format: date-time, nullable: true }
+    SurveyQuestion:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        survey_id: { type: integer, format: int64 }
+        prompt: { type: string }
+        help_text: { type: string, nullable: true }
+        question_type: { $ref: "#/components/schemas/SurveyQuestionType" }
+        required: { type: boolean }
+        position: { type: integer }
+        scale_min: { type: integer, nullable: true }
+        scale_max: { type: integer, nullable: true }
+        options:
+          type: array
+          items: { type: object }
+    SurveyResults:
+      type: object
+      properties:
+        survey_id: { type: integer, format: int64 }
+        suppression_threshold: { type: integer, example: 5 }
+        total_submissions: { type: integer, nullable: true }
+        total_submissions_suppressed: { type: boolean }
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              question_id: { type: integer, format: int64 }
+              prompt: { type: string }
+              question_type: { $ref: "#/components/schemas/SurveyQuestionType" }
+              cells:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    key: { type: string }
+                    label: { type: string }
+                    count: { type: integer, nullable: true }
+                    suppressed: { type: boolean }
+    AnalysisStatus:
+      type: string
+      enum: [draft, open, published, archived]
+    Analysis:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        author_id: { type: integer, format: int64 }
+        zone_id: { type: integer, format: int64, nullable: true }
+        title: { type: string }
+        slug: { type: string }
+        summary: { type: string, nullable: true }
+        body: { type: string, nullable: true }
+        status: { $ref: "#/components/schemas/AnalysisStatus" }
+        published_at: { type: string, format: date-time, nullable: true }
+        hidden_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    CreateAnalysis:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, maxLength: 255 }
+        slug: { type: string, maxLength: 255 }
+        summary: { type: string, nullable: true, maxLength: 2000 }
+        body: { type: string, nullable: true, maxLength: 100000 }
+        zone_id: { type: integer, format: int64, nullable: true }
+    AnalysisClaim:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        analysis_id: { type: integer, format: int64 }
+        author_id: { type: integer, format: int64 }
+        kind: { type: string, enum: [hypothesis, conclusion] }
+        title: { type: string, nullable: true }
+        body: { type: string }
+        status: { type: string, enum: [proposed, confirmed, disputed, rejected] }
+        hidden_at: { type: string, format: date-time, nullable: true }
+        locked_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    ClaimReview:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        claim_id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        verdict: { type: string, enum: [agree, disagree, needs_evidence] }
+        comment: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AnalysisComment:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        analysis_id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        parent_id: { type: integer, format: int64, nullable: true }
+        body: { type: string }
+        hidden_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    Zone:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+        kind: { type: string, enum: [city, neighborhood, rural_area, other] }
+        parent_id: { type: integer, format: int64, nullable: true }
+        description: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    CreateZone:
+      type: object
+      required: [name, kind]
+      properties:
+        name: { type: string, maxLength: 255 }
+        slug: { type: string, maxLength: 255 }
+        kind: { type: string, enum: [city, neighborhood, rural_area, other] }
+        parent_id: { type: integer, format: int64, nullable: true }
+        description: { type: string, nullable: true, maxLength: 2000 }
+    Category:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    CreateCategory:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 255 }
+        slug: { type: string, maxLength: 255 }
+        description: { type: string, nullable: true, maxLength: 2000 }
+    Tag:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Organization:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+        kind: { type: string, enum: [state, municipality, university, ngo, international, community, other] }
+        parent_id: { type: integer, format: int64, nullable: true }
+        website: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    CreateOrganization:
+      type: object
+      required: [name, kind]
+      properties:
+        name: { type: string, maxLength: 255 }
+        slug: { type: string, maxLength: 255 }
+        kind: { type: string, enum: [state, municipality, university, ngo, international, community, other] }
+        parent_id: { type: integer, format: int64, nullable: true }
+        website: { type: string, format: uri, nullable: true, maxLength: 500 }
+        description: { type: string, nullable: true, maxLength: 2000 }
+    License:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        spdx_id: { type: string, nullable: true }
+        url: { type: string, nullable: true }
+        allows_commercial_use: { type: boolean }
+        allows_modifications: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CreateLicense:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 255 }
+        spdx_id: { type: string, nullable: true, maxLength: 100 }
+        url: { type: string, format: uri, nullable: true, maxLength: 500 }
+        allows_commercial_use: { type: boolean, default: true }
+        allows_modifications: { type: boolean, default: true }
+    InformationRequest:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        requester_id: { type: integer, format: int64 }
+        organization_id: { type: integer, format: int64 }
+        reference_code: { type: string, nullable: true }
+        subject: { type: string }
+        request_body: { type: string }
+        legal_basis: { type: string, nullable: true }
+        status:
+          type: string
+          enum: [draft, submitted, acknowledged, partially_answered, answered, rejected, no_response, appealed, closed]
+        submitted_at: { type: string, format: date-time, nullable: true }
+        due_at: { type: string, format: date-time, nullable: true }
+        answered_at: { type: string, format: date-time, nullable: true }
+        appealed_at: { type: string, format: date-time, nullable: true }
+        public_url: { type: string, nullable: true }
+        hidden_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time, nullable: true }
+    InformationRequestEvent:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        information_request_id: { type: integer, format: int64 }
+        created_by_id: { type: integer, format: int64 }
+        kind:
+          type: string
+          enum:
+            - submitted
+            - acknowledged
+            - partially_answered
+            - answered
+            - rejected
+            - no_response
+            - deadline_extended
+            - appealed
+            - closed
+            - note
+        occurred_at: { type: string, format: date-time }
+        new_due_at: { type: string, format: date-time, nullable: true }
+        note: { type: string, nullable: true }
+    Report:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        reporter_id: { type: integer, format: int64 }
+        resolved_by_id: { type: integer, format: int64, nullable: true }
+        target_type: { type: string, enum: [article, article_comment, analysis, analysis_comment, analysis_claim, dataset, survey, information_request, user] }
+        target_id: { type: integer, format: int64 }
+        reason: { type: string, enum: [spam, misinformation, harassment, privacy, copyright, off_topic, other] }
+        details: { type: string, nullable: true }
+        status: { type: string, enum: [pending, reviewing, resolved, dismissed] }
+        resolved_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ModerationAction:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        moderator_id: { type: integer, format: int64 }
+        report_id: { type: integer, format: int64, nullable: true }
+        target_type: { type: string, enum: [article, article_comment, analysis, analysis_comment, analysis_claim, dataset, survey, information_request, user] }
+        target_id: { type: integer, format: int64 }
+        action_type: { type: string, enum: [warn, hide, restore, suspend_user, unsuspend_user, dismiss_report] }
+        reason: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
