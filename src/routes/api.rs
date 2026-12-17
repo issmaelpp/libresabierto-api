@@ -4,7 +4,10 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::http::guards::{JwtGuard, ensure_active_account};
-use crate::http::handlers::{auth, information_requests, tokens, users};
+use crate::http::handlers::{
+    article_comments, article_publications, article_reactions, articles, auth, catalogs, dataset_publications,
+    dataset_versions, datasets, information_requests, tokens, users,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
@@ -27,6 +30,20 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(6).bucket("email-verification"));
 
     route.get("/users/{user}", users::show);
+
+    route.get("/zones", catalogs::zones_index);
+    route.get("/categories", catalogs::categories_index);
+    route.get("/tags", catalogs::tags_index);
+    route.get("/organizations", catalogs::organizations_index);
+    route.get("/licenses", catalogs::licenses_index);
+
+    route.get("/articles", articles::index);
+    route.get("/articles/{article}", articles::show);
+    route.get("/articles/{article}/comments", article_comments::index);
+
+    route.get("/datasets", datasets::index);
+    route.get("/datasets/{dataset}", datasets::show);
+    route.get("/datasets/{dataset}/versions", dataset_versions::index);
 
     route
         .middleware(Authenticate::via::<JwtGuard>())
@@ -70,8 +87,57 @@ pub fn routes(route: &mut Router) {
                     "/information-requests/{information_request}/events",
                     information_requests::store_event,
                 );
+
+                route.post("/articles", articles::store);
+                route.patch("/articles/{article}", articles::update);
+                route.delete("/articles/{article}", articles::destroy);
+                route.post(
+                    "/articles/{article}/review-submissions",
+                    article_publications::submit_review,
+                );
+                route.post("/articles/{article}/publication", article_publications::store);
+                route.delete("/articles/{article}/publication", article_publications::destroy);
+                route.post("/articles/{article}/comments", article_comments::store);
+                route.patch(
+                    "/articles/{article}/comments/{article_comment}",
+                    article_comments::update,
+                );
+                route.delete(
+                    "/articles/{article}/comments/{article_comment}",
+                    article_comments::destroy,
+                );
+                route.post("/articles/{article}/reactions", article_reactions::store);
+                route.delete("/articles/{article}/reactions/{kind}", article_reactions::destroy);
+
+                route.post("/datasets", datasets::store);
+                route.patch("/datasets/{dataset}", datasets::update);
+                route.delete("/datasets/{dataset}", datasets::destroy);
+                route.post("/datasets/{dataset}/publication", dataset_publications::store);
+                route.delete("/datasets/{dataset}/publication", dataset_publications::destroy);
+                route.post("/datasets/{dataset}/versions", dataset_versions::store);
+                route.post(
+                    "/datasets/{dataset}/versions/{dataset_version}/resources",
+                    dataset_versions::store_resource,
+                );
+
                 route.patch("/users/{user}/role", users::update_role);
                 route.post("/users/{user}/anonymize", users::anonymize);
+
+                route.post("/zones", catalogs::zones_store);
+                route.patch("/zones/{zone}", catalogs::zones_update);
+                route.delete("/zones/{zone}", catalogs::zones_destroy);
+                route.post("/categories", catalogs::categories_store);
+                route.patch("/categories/{category}", catalogs::categories_update);
+                route.delete("/categories/{category}", catalogs::categories_destroy);
+                route.post("/tags", catalogs::tags_store);
+                route.patch("/tags/{tag}", catalogs::tags_update);
+                route.delete("/tags/{tag}", catalogs::tags_destroy);
+                route.post("/organizations", catalogs::organizations_store);
+                route.patch("/organizations/{organization}", catalogs::organizations_update);
+                route.delete("/organizations/{organization}", catalogs::organizations_destroy);
+                route.post("/licenses", catalogs::licenses_store);
+                route.patch("/licenses/{license}", catalogs::licenses_update);
+                route.delete("/licenses/{license}", catalogs::licenses_destroy);
             });
         });
 }

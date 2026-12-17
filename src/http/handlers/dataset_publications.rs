@@ -7,10 +7,7 @@ use crate::actions::reputation;
 use crate::models::{Dataset, DatasetPolicy, DatasetStatus, ReputationEventReason, User};
 use crate::support::conflict;
 
-pub async fn store(
-    Authenticated(user): Authenticated<User>,
-    mut dataset: Dataset,
-) -> laravel::Result<Json<Dataset>> {
+pub async fn store(Authenticated(user): Authenticated<User>, mut dataset: Dataset) -> laravel::Result<Json<Dataset>> {
     user.authorize(DatasetPolicy::publish, &dataset).await?;
 
     if dataset.status == DatasetStatus::Published {
@@ -45,10 +42,7 @@ pub async fn store(
     Ok(Json(dataset))
 }
 
-pub async fn destroy(
-    Authenticated(user): Authenticated<User>,
-    mut dataset: Dataset,
-) -> laravel::Result<Json<Dataset>> {
+pub async fn destroy(Authenticated(user): Authenticated<User>, mut dataset: Dataset) -> laravel::Result<Json<Dataset>> {
     user.authorize(DatasetPolicy::publish, &dataset).await?;
 
     if dataset.status == DatasetStatus::Archived {

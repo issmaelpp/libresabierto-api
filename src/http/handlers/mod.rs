@@ -1,4 +1,12 @@
+pub mod article_comments;
+pub mod article_publications;
+pub mod article_reactions;
+pub mod articles;
 pub mod auth;
+pub mod catalogs;
+pub mod dataset_publications;
+pub mod dataset_versions;
+pub mod datasets;
 pub mod information_requests;
 pub mod tokens;
 pub mod users;

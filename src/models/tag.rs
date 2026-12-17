@@ -30,6 +30,14 @@ impl TagPolicy {
         }
     }
 
+    pub fn update(user: &User) -> Access {
+        if user.role.is_admin() {
+            Access::allow()
+        } else {
+            Access::deny("Only administrators may update tags.")
+        }
+    }
+
     pub fn delete(user: &User) -> Access {
         if user.role.is_admin() {
             Access::allow()

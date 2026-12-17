@@ -4,11 +4,11 @@ use laravel::model::{create, update};
 use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::str::Str;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 
 use crate::models::{
-    Category, CategoryPolicy, License, LicensePolicy, Organization, OrganizationKind, OrganizationPolicy, Tag, TagPolicy,
-    User, Zone, ZoneKind, ZonePolicy,
+    Category, CategoryPolicy, License, LicensePolicy, Organization, OrganizationKind, OrganizationPolicy, Tag,
+    TagPolicy, User, Zone, ZoneKind, ZonePolicy,
 };
 use crate::support::ensure_not_deleted;
 
@@ -75,6 +75,67 @@ pub struct CreateLicense {
     allows_commercial_use: bool,
     #[serde(default = "default_true")]
     allows_modifications: bool,
+}
+
+#[laravel::input(fills = Zone)]
+#[validate(authorize(ZonePolicy::manage))]
+pub struct UpdateZone {
+    #[validate(required, max_length(255))]
+    name: Sometimes<String>,
+    #[validate(max_length(255))]
+    slug: Sometimes<String>,
+    kind: Sometimes<ZoneKind>,
+    parent_id: Sometimes<Option<u64>>,
+    #[validate(max_length(2_000))]
+    description: Sometimes<Option<String>>,
+}
+
+#[laravel::input(fills = Category)]
+#[validate(authorize(CategoryPolicy::manage))]
+pub struct UpdateCategory {
+    #[validate(required, max_length(255))]
+    name: Sometimes<String>,
+    #[validate(max_length(255))]
+    slug: Sometimes<String>,
+    #[validate(max_length(2_000))]
+    description: Sometimes<Option<String>>,
+}
+
+#[laravel::input(fills = Tag)]
+#[validate(authorize(TagPolicy::update))]
+pub struct UpdateTag {
+    #[validate(required, max_length(100))]
+    name: Sometimes<String>,
+    #[validate(max_length(100))]
+    slug: Sometimes<String>,
+}
+
+#[laravel::input(fills = Organization)]
+#[validate(authorize(OrganizationPolicy::manage))]
+pub struct UpdateOrganization {
+    #[validate(required, max_length(255))]
+    name: Sometimes<String>,
+    #[validate(max_length(255))]
+    slug: Sometimes<String>,
+    kind: Sometimes<OrganizationKind>,
+    parent_id: Sometimes<Option<u64>>,
+    #[validate(url, max_length(500))]
+    website: Sometimes<Option<String>>,
+    #[validate(max_length(2_000))]
+    description: Sometimes<Option<String>>,
+}
+
+#[laravel::input(fills = License)]
+#[validate(authorize(LicensePolicy::manage))]
+pub struct UpdateLicense {
+    #[validate(required, max_length(255))]
+    name: Sometimes<String>,
+    #[validate(max_length(100))]
+    spdx_id: Sometimes<Option<String>>,
+    #[validate(url, max_length(500))]
+    url: Sometimes<Option<String>>,
+    allows_commercial_use: Sometimes<bool>,
+    allows_modifications: Sometimes<bool>,
 }
 
 fn default_true() -> bool {
@@ -313,4 +374,131 @@ pub async fn licenses_destroy(
     license.delete().await?;
 
     Ok(NoContent)
+}
+
+pub async fn zones_update(
+    Authenticated(_user): Authenticated<User>,
+    mut zone: Zone,
+    Valid(form): Valid<UpdateZone>,
+) -> laravel::Result<Json<Zone>> {
+    ensure_not_deleted(zone.deleted_at)?;
+
+    if let Sometimes::Present(Some(parent_id)) = form.parent_id {
+        if parent_id == zone.id {
+            invalid!(parent_id => "A zone cannot be its own parent.");
+        }
+        if !Zone::query()
+            .filter(Zone::id.eq(parent_id) & Zone::deleted_at.is_null())
+            .exists()
+            .await?
+        {
+            invalid!(parent_id => "The selected parent zone is invalid.");
+        }
+    }
+    if let Sometimes::Present(slug) = &form.slug
+        && slug != &zone.slug
+        && Zone::query()
+            .filter(Zone::slug.eq(slug.as_str()) & Zone::deleted_at.is_null())
+            .exists()
+            .await?
+    {
+        invalid!(slug => "The zone slug has already been taken.");
+    }
+
+    update!(zone { ..form }).await?;
+
+    Ok(Json(zone))
+}
+
+pub async fn categories_update(
+    Authenticated(_user): Authenticated<User>,
+    mut category: Category,
+    Valid(form): Valid<UpdateCategory>,
+) -> laravel::Result<Json<Category>> {
+    ensure_not_deleted(category.deleted_at)?;
+
+    if let Sometimes::Present(slug) = &form.slug
+        && slug != &category.slug
+        && Category::query()
+            .filter(Category::slug.eq(slug.as_str()) & Category::deleted_at.is_null())
+            .exists()
+            .await?
+    {
+        invalid!(slug => "The category slug has already been taken.");
+    }
+
+    update!(category { ..form }).await?;
+
+    Ok(Json(category))
+}
+
+pub async fn tags_update(
+    Authenticated(_user): Authenticated<User>,
+    mut tag: Tag,
+    Valid(form): Valid<UpdateTag>,
+) -> laravel::Result<Json<Tag>> {
+    if let Sometimes::Present(slug) = &form.slug
+        && slug != &tag.slug
+        && Tag::query().filter(Tag::slug.eq(slug.as_str())).exists().await?
+    {
+        invalid!(slug => "The tag slug has already been taken.");
+    }
+
+    update!(tag { ..form }).await?;
+
+    Ok(Json(tag))
+}
+
+pub async fn organizations_update(
+    Authenticated(_user): Authenticated<User>,
+    mut organization: Organization,
+    Valid(form): Valid<UpdateOrganization>,
+) -> laravel::Result<Json<Organization>> {
+    ensure_not_deleted(organization.deleted_at)?;
+
+    if let Sometimes::Present(Some(parent_id)) = form.parent_id {
+        if parent_id == organization.id {
+            invalid!(parent_id => "An organization cannot be its own parent.");
+        }
+        if !Organization::query()
+            .filter(Organization::id.eq(parent_id) & Organization::deleted_at.is_null())
+            .exists()
+            .await?
+        {
+            invalid!(parent_id => "The selected parent organization is invalid.");
+        }
+    }
+    if let Sometimes::Present(slug) = &form.slug
+        && slug != &organization.slug
+        && Organization::query()
+            .filter(Organization::slug.eq(slug.as_str()) & Organization::deleted_at.is_null())
+            .exists()
+            .await?
+    {
+        invalid!(slug => "The organization slug has already been taken.");
+    }
+
+    update!(organization { ..form }).await?;
+
+    Ok(Json(organization))
+}
+
+pub async fn licenses_update(
+    Authenticated(_user): Authenticated<User>,
+    mut license: License,
+    Valid(form): Valid<UpdateLicense>,
+) -> laravel::Result<Json<License>> {
+    if let Sometimes::Present(Some(spdx_id)) = &form.spdx_id
+        && license.spdx_id.as_ref() != Some(spdx_id)
+        && License::query()
+            .filter(License::spdx_id.eq(spdx_id.as_str()))
+            .exists()
+            .await?
+    {
+        invalid!(spdx_id => "The SPDX identifier has already been taken.");
+    }
+
+    update!(license { ..form }).await?;
+
+    Ok(Json(license))
 }
