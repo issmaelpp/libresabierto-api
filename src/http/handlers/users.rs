@@ -1,4 +1,4 @@
-use laravel::auth::{Auth, Authenticated};
+use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::hash::{self, Password};
 use laravel::model::update;
@@ -8,7 +8,7 @@ use laravel::validation::{Sometimes, ValidRequest, invalid};
 use serde::Serialize;
 
 use crate::actions;
-use crate::http::guards::JwtGuard;
+use crate::http::guards::{JwtGuard, optional_user};
 use crate::http::handlers::auth;
 use crate::models::{User, UserPolicy, UserRole, Zone};
 
@@ -121,8 +121,9 @@ pub async fn update_password(
     db::transaction(async |_| {
         update!(user { password }).await?;
 
-        if let Some(token_id) = current_token_id {
-            actions::accounts::revoke_other_tokens(user.id, token_id).await?;
+        match current_token_id {
+            Some(token_id) => actions::accounts::revoke_other_tokens(user.id, token_id).await?,
+            None => actions::accounts::revoke_all_tokens(user.id).await?,
         }
 
         Ok(())
@@ -150,8 +151,9 @@ pub async fn update_email(
         })
         .await?;
 
-        if let Some(token_id) = current_token_id {
-            actions::accounts::revoke_other_tokens(user.id, token_id).await?;
+        match current_token_id {
+            Some(token_id) => actions::accounts::revoke_other_tokens(user.id, token_id).await?,
+            None => actions::accounts::revoke_all_tokens(user.id).await?,
         }
 
         Ok(())
@@ -179,8 +181,9 @@ pub async fn anonymize_me(
     Ok(Json(serde_json::json!({ "message": "Account anonymized." })))
 }
 
-pub async fn show(auth: Auth<User>, target: User) -> laravel::Result<Json<PublicUser>> {
-    auth.authorize(UserPolicy::view_profile, &target).await?;
+pub async fn show(target: User, request: Request) -> laravel::Result<Json<PublicUser>> {
+    let viewer = optional_user(&request).await?;
+    UserPolicy::view_profile(viewer.as_ref(), &target).authorize()?;
 
     Ok(Json(PublicUser::from(target)))
 }
