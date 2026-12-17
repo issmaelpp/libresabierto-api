@@ -142,6 +142,77 @@ async fn login_and_registration_validate_their_input(app: Application) -> larave
 }
 
 #[laravel::test]
+async fn unverified_users_manage_their_account_but_cannot_access_information_requests(
+    app: Application,
+) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let user = User::factory().unverified().create().await?;
+
+    app.get("/api/v1/me").acting_as(&user).await.assert_ok();
+
+    app.post("/api/v1/email/verification-notification")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json(json!({ "message": "Verification email sent." }));
+    mail.assert_queued_times::<VerificationEmail>(1);
+
+    app.get("/api/v1/information-requests")
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+
+    app.post("/api/v1/information-requests")
+        .acting_as(&user)
+        .json(json!({
+            "organization_id": 1,
+            "subject": "Records",
+            "request_body": "Please provide the public report.",
+        }))
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn verifying_the_email_unlocks_information_requests(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+
+    let response = app
+        .post("/api/v1/register")
+        .json(json!({
+            "name": "Ada",
+            "email": "ada@example.com",
+            "username": "ada",
+            "password": "password123",
+            "password_confirmation": "password123",
+        }))
+        .await;
+    let token = response.json()["token"]
+        .as_str()
+        .expect("registration response includes a bearer token")
+        .to_owned();
+
+    app.get("/api/v1/information-requests")
+        .token(&token)
+        .await
+        .assert_forbidden();
+
+    let verification_url = mail.queued::<VerificationEmail>()[0].mailable().url.clone();
+
+    app.get(&verification_url).await.assert_ok();
+
+    app.get("/api/v1/information-requests")
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn malformed_tampered_and_expired_tokens_are_rejected(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let response = app
