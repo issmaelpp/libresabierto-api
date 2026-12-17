@@ -7,12 +7,14 @@ use crate::http::guards::{JwtGuard, ensure_active_account};
 use crate::http::handlers::{
     analyses, analysis_claims, analysis_comments, analysis_publications, article_comments, article_publications,
     article_reactions, articles, auth, catalogs, claim_reviews, dataset_publications, dataset_versions, datasets,
-    information_requests, moderation_actions, reports, survey_questions, survey_results, survey_statuses,
+    information_requests, moderation_actions, openapi, reports, survey_questions, survey_results, survey_statuses,
     survey_submissions, surveys, tokens, users,
 };
 
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
+    route.get("/openapi.yaml", openapi::yaml);
+    route.get("/openapi.json", openapi::json);
 
     route
         .post("/register", auth::register)

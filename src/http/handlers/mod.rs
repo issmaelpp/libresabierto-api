@@ -14,6 +14,7 @@ pub mod dataset_versions;
 pub mod datasets;
 pub mod information_requests;
 pub mod moderation_actions;
+pub mod openapi;
 pub mod reports;
 pub mod survey_questions;
 pub mod survey_results;
