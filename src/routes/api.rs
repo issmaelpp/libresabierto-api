@@ -5,11 +5,10 @@ use serde_json::json;
 
 use crate::http::guards::{JwtGuard, ensure_active_account};
 use crate::http::handlers::{
-    analyses, analysis_claims, analysis_comments, analysis_dataset_versions, analysis_publications, analysis_surveys,
-    article_comments, article_publications, article_reactions, article_sources, articles, auth, catalogs,
-    claim_reviews, claim_sources, dataset_publications, dataset_versions, datasets, information_request_documents,
-    information_request_publications, information_requests, moderation_actions, openapi, reports, sources,
-    survey_questions, survey_results, survey_statuses, survey_submissions, surveys, tokens, users,
+    analyses, analysis_claims, analysis_comments, analysis_publications, article_comments, article_publications,
+    article_reactions, articles, auth, catalogs, claim_reviews, dataset_publications, dataset_versions, datasets,
+    information_requests, moderation_actions, openapi, reports, survey_questions, survey_results, survey_statuses,
+    survey_submissions, surveys, tokens, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -35,15 +34,6 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(6).bucket("email-verification"));
 
     route.get("/users/{user}", users::show);
-
-    route.get(
-        "/information-requests/public/{public_url}",
-        information_requests::show_public,
-    );
-    route.get(
-        "/public/information-requests/{public_url}",
-        information_requests::show_public,
-    );
 
     route.get("/zones", catalogs::zones_index);
     route.get("/categories", catalogs::categories_index);
@@ -125,31 +115,8 @@ pub fn routes(route: &mut Router) {
                     "/information-requests/{information_request}/events",
                     information_requests::store_event,
                 );
-                route.get(
-                    "/information-requests/{information_request}/documents",
-                    information_request_documents::index,
-                );
-                route.post(
-                    "/information-requests/{information_request}/documents",
-                    information_request_documents::store,
-                );
-                route.get(
-                    "/information-requests/{information_request}/documents/{information_request_document}",
-                    information_request_documents::show,
-                );
-                route.post(
-                    "/information-requests/{information_request}/publication",
-                    information_request_publications::store,
-                );
-                route.delete(
-                    "/information-requests/{information_request}/publication",
-                    information_request_publications::destroy,
-                );
 
-                route.post("/sources", sources::store);
                 route.post("/articles", articles::store);
-                route.post("/articles/{article}/sources", article_sources::store);
-                route.delete("/articles/{article}/sources/{article_source}", article_sources::destroy);
                 route.patch("/articles/{article}", articles::update);
                 route.delete("/articles/{article}", articles::destroy);
                 route.post(
@@ -177,12 +144,12 @@ pub fn routes(route: &mut Router) {
                 route.delete("/datasets/{dataset}/publication", dataset_publications::destroy);
                 route.post("/datasets/{dataset}/versions", dataset_versions::store);
                 route.post(
-                    "/datasets/{dataset}/versions/{dataset_version}/publication",
-                    dataset_versions::publish,
-                );
-                route.post(
                     "/datasets/{dataset}/versions/{dataset_version}/resources",
                     dataset_versions::store_resource,
+                );
+                route.post(
+                    "/datasets/{dataset}/versions/{dataset_version}/publication",
+                    dataset_versions::publish,
                 );
 
                 route.post("/surveys", surveys::store);
@@ -208,29 +175,8 @@ pub fn routes(route: &mut Router) {
                 route.post("/analyses/{analysis}/open", analysis_publications::open);
                 route.post("/analyses/{analysis}/publication", analysis_publications::store);
                 route.delete("/analyses/{analysis}/publication", analysis_publications::destroy);
-                route.post(
-                    "/analyses/{analysis}/dataset-versions",
-                    analysis_dataset_versions::store,
-                );
-                route.delete(
-                    "/analyses/{analysis}/dataset-versions/{analysis_dataset_version}",
-                    analysis_dataset_versions::destroy,
-                );
-                route.post("/analyses/{analysis}/surveys", analysis_surveys::store);
-                route.delete(
-                    "/analyses/{analysis}/surveys/{analysis_survey}",
-                    analysis_surveys::destroy,
-                );
                 route.post("/analyses/{analysis}/claims", analysis_claims::store);
                 route.patch("/analyses/{analysis}/claims/{analysis_claim}", analysis_claims::update);
-                route.post(
-                    "/analyses/{analysis}/claims/{analysis_claim}/sources",
-                    claim_sources::store,
-                );
-                route.delete(
-                    "/analyses/{analysis}/claims/{analysis_claim}/sources/{claim_source}",
-                    claim_sources::destroy,
-                );
                 route.post(
                     "/analyses/{analysis}/claims/{analysis_claim}/reviews",
                     claim_reviews::store,

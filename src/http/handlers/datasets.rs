@@ -12,10 +12,9 @@ use serde_json::{Value, json};
 
 use crate::http::guards::optional_user;
 use crate::http::handlers::dataset_versions::{DatasetVersionView, can_view_unsealed, list_versions};
-use crate::http::handlers::information_requests::PublicOrganization;
 use crate::models::{
     Category, Dataset, DatasetOrigin, DatasetPeriodicity, DatasetPolicy, DatasetStatus, InformationRequest, License,
-    Organization, User, Zone,
+    Organization, OrganizationKind, User, Zone,
 };
 
 #[laravel::query]
@@ -165,6 +164,31 @@ impl From<License> for PublicLicense {
             url: license.url,
             allows_commercial_use: license.allows_commercial_use,
             allows_modifications: license.allows_modifications,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct PublicOrganization {
+    pub id: u64,
+    pub name: String,
+    pub slug: String,
+    pub kind: OrganizationKind,
+    pub parent_id: Option<u64>,
+    pub website: Option<String>,
+    pub description: Option<String>,
+}
+
+impl From<Organization> for PublicOrganization {
+    fn from(organization: Organization) -> Self {
+        Self {
+            id: organization.id,
+            name: organization.name,
+            slug: organization.slug,
+            kind: organization.kind,
+            parent_id: organization.parent_id,
+            website: organization.website,
+            description: organization.description,
         }
     }
 }

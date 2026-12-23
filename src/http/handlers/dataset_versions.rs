@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::http::guards::optional_user;
 use crate::http::handlers::datasets::PublicLicense;
-use crate::http::handlers::information_requests::PublicOrganization;
+use crate::http::handlers::datasets::PublicOrganization;
 use crate::models::{
     Dataset, DatasetOrigin, DatasetPolicy, DatasetResource, DatasetResourceFormat, DatasetStatus, DatasetVersion,
     License, Organization, User,
