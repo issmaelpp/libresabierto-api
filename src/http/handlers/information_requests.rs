@@ -6,11 +6,13 @@ use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::models::{
-    InformationRequest, InformationRequestEvent, InformationRequestEventKind, InformationRequestPolicy,
-    InformationRequestStatus, Organization, User,
+    InformationRequest, InformationRequestDocument, InformationRequestDocumentKind, InformationRequestEvent,
+    InformationRequestEventKind, InformationRequestPolicy, InformationRequestStatus, Organization, OrganizationKind,
+    User,
 };
 use crate::support::conflict;
 
@@ -136,22 +138,161 @@ pub async fn show(
     user.authorize(InformationRequestPolicy::view, &information_request)
         .await?;
 
-    let organization = Organization::query()
-        .filter(Organization::id.eq(information_request.organization_id) & Organization::deleted_at.is_null())
-        .first_or_fail()
-        .await?;
-    let events = InformationRequestEvent::query()
-        .filter(InformationRequestEvent::information_request_id.eq(information_request.id))
-        .order_by(InformationRequestEvent::occurred_at)
-        .order_by(InformationRequestEvent::id)
-        .get()
-        .await?;
+    let organization = active_organization(information_request.organization_id).await?;
+    let events = request_events(information_request.id).await?;
+    let documents = request_documents(information_request.id).await?;
 
     Ok(Json(json!({
         "information_request": information_request,
         "organization": organization,
         "events": events,
+        "documents": documents,
     })))
+}
+
+pub async fn show_public(Params(public_url): Params<String>) -> laravel::Result<Json<Value>> {
+    let information_request = InformationRequest::query()
+        .filter(
+            InformationRequest::public_url.eq(public_url.as_str())
+                & InformationRequest::deleted_at.is_null()
+                & InformationRequest::hidden_at.is_null(),
+        )
+        .first_or_fail()
+        .await?;
+    if information_request.status == InformationRequestStatus::Draft {
+        laravel::abort!(404);
+    }
+
+    let organization = active_organization(information_request.organization_id).await?;
+    let events = request_events(information_request.id).await?;
+    let documents = request_documents(information_request.id).await?;
+
+    let public_request = PublicInformationRequest::from(information_request);
+    let public_organization = PublicOrganization::from(organization);
+    let public_events: Vec<_> = events.into_iter().map(PublicInformationRequestEvent::from).collect();
+    let public_documents: Vec<_> = documents
+        .into_iter()
+        .map(PublicInformationRequestDocument::from)
+        .collect();
+
+    Ok(Json(json!({
+        "information_request": public_request,
+        "organization": public_organization,
+        "events": public_events,
+        "documents": public_documents,
+    })))
+}
+
+#[derive(Serialize)]
+pub struct PublicInformationRequest {
+    pub id: u64,
+    pub reference_code: Option<String>,
+    pub subject: String,
+    pub request_body: String,
+    pub legal_basis: Option<String>,
+    pub status: InformationRequestStatus,
+    pub submitted_at: Option<Timestamp>,
+    pub due_at: Option<Timestamp>,
+    pub answered_at: Option<Timestamp>,
+    pub appealed_at: Option<Timestamp>,
+    pub public_url: Option<String>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+impl From<InformationRequest> for PublicInformationRequest {
+    fn from(request: InformationRequest) -> Self {
+        Self {
+            id: request.id,
+            reference_code: request.reference_code,
+            subject: request.subject,
+            request_body: request.request_body,
+            legal_basis: request.legal_basis,
+            status: request.status,
+            submitted_at: request.submitted_at,
+            due_at: request.due_at,
+            answered_at: request.answered_at,
+            appealed_at: request.appealed_at,
+            public_url: request.public_url,
+            created_at: request.created_at,
+            updated_at: request.updated_at,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct PublicInformationRequestEvent {
+    pub id: u64,
+    pub information_request_id: u64,
+    pub kind: InformationRequestEventKind,
+    pub occurred_at: Timestamp,
+    pub new_due_at: Option<Timestamp>,
+}
+
+impl From<InformationRequestEvent> for PublicInformationRequestEvent {
+    fn from(event: InformationRequestEvent) -> Self {
+        Self {
+            id: event.id,
+            information_request_id: event.information_request_id,
+            kind: event.kind,
+            occurred_at: event.occurred_at,
+            new_due_at: event.new_due_at,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct PublicInformationRequestDocument {
+    pub id: u64,
+    pub information_request_id: u64,
+    pub title: String,
+    pub mime_type: Option<String>,
+    pub size_bytes: Option<i64>,
+    pub received_at: Option<Timestamp>,
+    pub kind: InformationRequestDocumentKind,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+impl From<InformationRequestDocument> for PublicInformationRequestDocument {
+    fn from(document: InformationRequestDocument) -> Self {
+        Self {
+            id: document.id,
+            information_request_id: document.information_request_id,
+            title: document.title,
+            mime_type: document.mime_type,
+            size_bytes: document.size_bytes,
+            received_at: document.received_at,
+            kind: document.kind,
+            created_at: document.created_at,
+            updated_at: document.updated_at,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct PublicOrganization {
+    pub id: u64,
+    pub name: String,
+    pub slug: String,
+    pub kind: OrganizationKind,
+    pub parent_id: Option<u64>,
+    pub website: Option<String>,
+    pub description: Option<String>,
+}
+
+impl From<Organization> for PublicOrganization {
+    fn from(organization: Organization) -> Self {
+        Self {
+            id: organization.id,
+            name: organization.name,
+            slug: organization.slug,
+            kind: organization.kind,
+            parent_id: organization.parent_id,
+            website: organization.website,
+            description: organization.description,
+        }
+    }
 }
 
 pub async fn update(
@@ -234,6 +375,7 @@ pub async fn store_event(
             .await?;
         user.authorize(InformationRequestPolicy::register_event, &current_request)
             .await?;
+        ensure_valid_transition(current_request.status, form.kind)?;
         let occurred_at = laravel::now().timestamp();
 
         let event = create!(InformationRequestEvent {
@@ -266,6 +408,80 @@ async fn ensure_active_organization(organization_id: u64) -> laravel::Result<()>
     }
 
     Ok(())
+}
+
+async fn active_organization(organization_id: u64) -> laravel::Result<Organization> {
+    Organization::query()
+        .filter(Organization::id.eq(organization_id) & Organization::deleted_at.is_null())
+        .first_or_fail()
+        .await
+}
+
+async fn request_events(information_request_id: u64) -> laravel::Result<Vec<InformationRequestEvent>> {
+    InformationRequestEvent::query()
+        .filter(InformationRequestEvent::information_request_id.eq(information_request_id))
+        .order_by(InformationRequestEvent::occurred_at)
+        .order_by(InformationRequestEvent::id)
+        .get()
+        .await
+}
+
+async fn request_documents(information_request_id: u64) -> laravel::Result<Vec<InformationRequestDocument>> {
+    InformationRequestDocument::query()
+        .filter(InformationRequestDocument::information_request_id.eq(information_request_id))
+        .order_by(InformationRequestDocument::created_at)
+        .order_by(InformationRequestDocument::id)
+        .get()
+        .await
+}
+
+fn ensure_valid_transition(
+    current: InformationRequestStatus,
+    kind: InformationRequestEventKind,
+) -> laravel::Result<()> {
+    use InformationRequestEventKind as Event;
+    use InformationRequestStatus as Status;
+
+    let allowed = match kind {
+        Event::Note => true,
+        Event::DeadlineExtended => !matches!(current, Status::Draft | Status::Closed),
+        Event::Submitted => current == Status::Draft,
+        Event::Acknowledged => current == Status::Submitted,
+        Event::PartiallyAnswered => matches!(
+            current,
+            Status::Submitted | Status::Acknowledged | Status::PartiallyAnswered
+        ),
+        Event::Answered | Event::Rejected => matches!(
+            current,
+            Status::Submitted | Status::Acknowledged | Status::PartiallyAnswered | Status::Appealed
+        ),
+        Event::NoResponse => matches!(
+            current,
+            Status::Submitted | Status::Acknowledged | Status::PartiallyAnswered
+        ),
+        Event::Appealed => matches!(
+            current,
+            Status::PartiallyAnswered | Status::Answered | Status::Rejected | Status::NoResponse
+        ),
+        Event::Closed => matches!(
+            current,
+            Status::Submitted
+                | Status::Acknowledged
+                | Status::PartiallyAnswered
+                | Status::Answered
+                | Status::Rejected
+                | Status::NoResponse
+                | Status::Appealed
+        ),
+    };
+
+    if allowed {
+        Ok(())
+    } else {
+        Err(conflict(format!(
+            "Cannot record `{kind:?}` event for an information request in `{current:?}` status."
+        )))
+    }
 }
 
 async fn project_event(

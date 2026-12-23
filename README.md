@@ -68,9 +68,22 @@ optional `legal_basis`. Creation submits the request and records its initial `su
 atomically. Users who haven't verified their email receive a `403` on these routes.
 
 `GET /api/v1/information-requests` returns only the caller's paginated requests.
-`GET /api/v1/information-requests/{id}` returns an owned request, its organization, and its
-event timeline. `POST /api/v1/information-requests/{id}/events` appends an event to an owned
-request. Event `kind` accepts `submitted`, `acknowledged`, `partially_answered`, `answered`,
-`rejected`, `no_response`, `deadline_extended`, `appealed`, `closed`, or `note`. Notes require
-`note`; deadline extensions require `new_due_at`. Event timestamps are assigned by the server,
-and state/cache changes are committed with the event.
+`GET /api/v1/information-requests/{id}` returns an owned request, its organization, its event
+timeline and its documents. `POST /api/v1/information-requests/{id}/events` appends an event to
+an owned request. Event `kind` accepts `submitted`, `acknowledged`, `partially_answered`,
+`answered`, `rejected`, `no_response`, `deadline_extended`, `appealed`, `closed`, or `note`.
+Notes require `note`; deadline extensions require `new_due_at`. Event timestamps are assigned by
+the server, and state/cache changes are committed with the event. Events are append-only and
+must follow valid state transitions; invalid transitions return `409` without recording events.
+
+Request and response documents are attached with
+`POST /api/v1/information-requests/{id}/documents` (`request`, `response`, `appeal` or `other`)
+and listed with `GET /api/v1/information-requests/{id}/documents`. Only the owner can attach
+documents; the owner and moderators can read them.
+
+Requests are private by default. The owner can publish a non-draft request at an opaque token
+with `POST /api/v1/information-requests/{id}/publication` and unpublish it with `DELETE` on the
+same resource. The unauthenticated view at `GET /api/v1/information-requests/public/{public_url}`
+(also `/api/v1/public/information-requests/{public_url}`) returns the timeline and document
+metadata without requester identifiers, event authors, private notes or storage paths. Drafts,
+hidden, deleted and unpublished requests return `404`.

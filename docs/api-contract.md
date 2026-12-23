@@ -160,7 +160,7 @@ La autenticación no concede permisos por sí sola: cada ruta consulta una polí
 | Datasets, versiones y recursos | Publicados y no ocultos con versiones selladas; dueño, `editor`/`admin` o `moderator` ve borradores y versiones sin sellar | `collaborator`+ | Dueño o `editor`/`admin`; versiones y recursos sellados son inmutables (`409`) | Publicar/archivar dataset y sellar versión: dueño, `editor`/`admin` | Dueño en `draft` o `admin` | `moderator`/`admin` |
 | Encuestas, preguntas, envíos y resultados | `open`/`closed` y no ocultas; resultados según `results_visibility`; celdas con menos de 5 respuestas suprimidas | `collaborator`+ | Creador o `editor`/`admin`; preguntas bloqueadas con `409` tras la primera respuesta | Abrir/cerrar/archivar: creador, `editor`/`admin`; Responder: email verificado con encuesta `open` | Creador en `draft` o `admin` | `moderator`/`admin` |
 | Análisis, afirmaciones, reseñas y comentarios | `open`/`published` y no ocultos; autor/editor ve borradores; moderador/admin ve ocultos | `collaborator`+ | Autor o `editor`/`admin`; cuerpo de afirmación bloqueado (`409`) tras primera reseña | Abrir/publicar/archivar: autor, `editor`/`admin`; Reseñar: `collaborator`+ y no autor de la afirmación | Autor en `draft` o `admin` | `moderator`/`admin` |
-| Solicitudes de información | Solo `requester_id` (email verificado) | Email verificado | `requester_id` solo en `draft` | Eventos: `requester_id`, sellos de tiempo del servidor | `requester_id` solo en `draft` | `moderator`/`admin` vía moderación |
+| Solicitudes de información | Solo `requester_id` (email verificado), salvo publicación pública saneada; borradores, ocultas y eliminadas no se exponen | Email verificado | `requester_id` solo en `draft` | Eventos y publicación: `requester_id` en `draft` no admite eventos salvo `submitted`; transición inválida `409` | `requester_id` solo en `draft` | `moderator`/`admin` vía moderación |
 | Reportes | Reporter ve los propios (`GET /me/reports`); `moderator`/`admin` ve todos (`GET /reports`) | Email verificado; 1 reporte por reportero y objetivo (`409` duplicado) | — | Se resuelve con acciones de moderación | — | `moderator`/`admin` |
 | Acciones de moderación | `moderator`/`admin` | `moderator`/`admin` (un moderador no suspende a otro moderador/admin) | Inmutable | — | Inmutable | `moderator`/`admin` |
 | Usuarios | Perfil público (`PublicUser`) | — | Propio perfil (`PATCH /me`) | Rol: `admin` (no el propio); anonimizar: admin o la propia cuenta | — | `moderator`/`admin` (suspender) |
@@ -198,8 +198,14 @@ Los recursos eliminados lógicamente (`deleted_at IS NOT NULL`) nunca aparecen.
   calcula el checksum real de archivos locales y, para URL externas, devuelve
   solo los metadatos declarados sin realizar peticiones salientes. Las listas
   públicas solo muestran datasets publicados no ocultos y versiones selladas.
-- **Solicitudes de información**: el estado, `answered_at` y `appealed_at` se
-  derivan del último evento y se guardan en la misma transacción.
+- **Solicitudes de información**: los eventos son append-only y solo se permiten
+  transiciones válidas (`409` en caso contrario). El estado, `answered_at` y
+  `appealed_at` se derivan del último evento y se guardan en la misma transacción
+  que el evento. Los documentos (`request`, `response`, `appeal`, `other`) se
+  adjuntan como metadatos y comparten la visibilidad de la solicitud. La
+  publicación usa un token opaco (`public_url`) y la vista pública omite datos
+  personales, notas privadas y rutas de almacenamiento; las solicitudes en
+  `draft`, ocultas, eliminadas o no publicadas responden `404`.
 
 ## Endpoints
 

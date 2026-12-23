@@ -13,6 +13,8 @@ pub mod claim_reviews;
 pub mod dataset_publications;
 pub mod dataset_versions;
 pub mod datasets;
+pub mod information_request_documents;
+pub mod information_request_publications;
 pub mod information_requests;
 pub mod moderation_actions;
 pub mod openapi;
