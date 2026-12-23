@@ -3,7 +3,7 @@ use laravel::time::Timestamp;
 
 use crate::models::{Article, Source};
 
-#[model]
+#[model(table = "article_source")]
 pub struct ArticleSource {
     pub id: u64,
     pub article_id: u64,

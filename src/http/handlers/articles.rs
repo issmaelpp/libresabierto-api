@@ -10,7 +10,9 @@ use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
 use crate::http::guards::optional_user;
-use crate::models::{Article, ArticleKind, ArticlePolicy, ArticleRevision, ArticleStatus, Category, Media, User};
+use crate::models::{
+    Article, ArticleKind, ArticlePolicy, ArticleRevision, ArticleSource, ArticleStatus, Category, Media, Source, User,
+};
 
 #[laravel::query]
 pub struct ArticleFilters {
@@ -117,9 +119,25 @@ pub async fn show(article: Article, request: Request) -> laravel::Result<Json<Va
         .get()
         .await?;
 
+    let links = ArticleSource::query()
+        .filter(ArticleSource::article_id.eq(article.id))
+        .order_by(ArticleSource::id)
+        .get()
+        .await?;
+    let mut sources = Vec::with_capacity(links.len());
+    for link in links {
+        let source = Source::find_or_fail(link.source_id).await?;
+        sources.push(json!({
+            "id": link.id,
+            "note": link.note,
+            "source": source,
+        }));
+    }
+
     Ok(Json(json!({
         "article": article,
         "revisions": revisions,
+        "sources": sources,
     })))
 }
 
@@ -190,6 +208,14 @@ pub async fn update(
     let content_changed = !form.title.is_missing() || !form.body.is_missing();
     let is_correction = article.status == ArticleStatus::Published;
     let change_summary = form.change_summary.clone();
+    if is_correction
+        && content_changed
+        && change_summary
+            .as_deref()
+            .map_or(true, |summary| summary.trim().is_empty())
+    {
+        invalid!(change_summary => "Published article corrections require a change summary.");
+    }
 
     db::transaction(async |_| {
         update!(article { ..form }).await?;

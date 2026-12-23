@@ -2,9 +2,10 @@ use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::validation::invalid;
 
 use crate::actions::reputation;
-use crate::models::{Article, ArticlePolicy, ArticleStatus, ReputationEventReason, User};
+use crate::models::{Article, ArticlePolicy, ArticleSource, ArticleStatus, ReputationEventReason, User};
 use crate::support::conflict;
 
 pub async fn submit_review(
@@ -30,6 +31,14 @@ pub async fn store(Authenticated(editor): Authenticated<User>, mut article: Arti
 
     if article.status == ArticleStatus::Published {
         return Err(conflict("This article is already published."));
+    }
+
+    if !ArticleSource::query()
+        .filter(ArticleSource::article_id.eq(article.id))
+        .exists()
+        .await?
+    {
+        invalid!(sources => "Published articles must cite at least one source.");
     }
 
     let first_publish = article.published_at.is_none();

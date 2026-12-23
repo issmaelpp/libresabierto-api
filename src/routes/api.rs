@@ -6,9 +6,9 @@ use serde_json::json;
 use crate::http::guards::{JwtGuard, ensure_active_account};
 use crate::http::handlers::{
     analyses, analysis_claims, analysis_comments, analysis_publications, article_comments, article_publications,
-    article_reactions, articles, auth, catalogs, claim_reviews, dataset_publications, dataset_versions, datasets,
-    information_requests, moderation_actions, openapi, reports, survey_questions, survey_results, survey_statuses,
-    survey_submissions, surveys, tokens, users,
+    article_reactions, article_sources, articles, auth, catalogs, claim_reviews, dataset_publications,
+    dataset_versions, datasets, information_requests, moderation_actions, openapi, reports, sources, survey_questions,
+    survey_results, survey_statuses, survey_submissions, surveys, tokens, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -103,7 +103,10 @@ pub fn routes(route: &mut Router) {
                     information_requests::store_event,
                 );
 
+                route.post("/sources", sources::store);
                 route.post("/articles", articles::store);
+                route.post("/articles/{article}/sources", article_sources::store);
+                route.delete("/articles/{article}/sources/{article_source}", article_sources::destroy);
                 route.patch("/articles/{article}", articles::update);
                 route.delete("/articles/{article}", articles::destroy);
                 route.post(
