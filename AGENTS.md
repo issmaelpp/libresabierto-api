@@ -1,48 +1,175 @@
-# Laravel for Rust Application
+# AGENTS.md
 
-This is a full-stack Laravel for Rust application with an Inertia + React + TypeScript + Tailwind frontend.
+## Project context
 
-## Project Layout
+This project is built with Laravel for Rust, not the traditional PHP Laravel framework.
 
-- `src/app.rs` — Application configuration (`Application::configure()`), migrations, auth, routing, and middleware.
-- `src/routes/` — Route definitions (`web.rs`, `api.rs`, `channels.rs`).
-- `src/http/handlers/` — Request handlers organized by resource.
-- `src/http/middleware/` — Application middleware (including `HandleInertiaRequests`).
-- `src/models/` — Database models and factories.
-- `src/config/` — Application configuration structs.
-- `src/console/` — Console commands.
-- `src/events/` & `src/listeners/` — Application events and listeners.
-- `database/migrations/` — SQL migrations.
-- `resources/js/pages/` — Inertia React page components.
-- `tests/` — Feature and direct component tests (`#[laravel::test]`).
+The application uses Rust and the Laravel for Rust ecosystem. Before implementing changes, inspect the existing code and follow the project's established architecture and conventions.
 
-## Commands
+Relevant technologies and components include:
 
-- Run tests: `cargo test` (filter by name, e.g. `cargo test posts`)
-- Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `cargo run -- <command>` if the `laravel` CLI is not installed
-- Lint Rust: `cargo clippy --all-targets`
-- Format Rust: `cargo fmt`
-- Typecheck frontend: `npm run types:check`
-- Lint/format frontend: `npm run check` / `npm run check:fix`
-- Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
+- Laravel for Rust.
+- Rust and Cargo.
+- PostgreSQL.
+- Tokio and asynchronous Rust.
+- Redis, where enabled and required.
+- HTTP handlers, guards, middleware, models, actions and routes.
 
-## Conventions
+The project includes a citizen-oriented API and domain functionality related to public information, open data, information requests, surveys, analysis, moderation, reproducibility and auditing.
 
-- Check the installed framework docs first. Never guess Laravel for Rust APIs from Laravel PHP or other Rust frameworks—use the `writing-laravel-rust-apps` skill to locate and read the exact Markdown docs for the installed `laravel-rust` version.
-- Check sibling files before adding new code and match the application's existing patterns. Be disciplined about creating new folders—organize cleanly by domain, keep a model's factory and policy in the same file as the model, and group small sets of events or listeners together rather than splitting every type into its own file.
-- Keep handlers lean and resource-oriented, using standard CRUD actions (`index`, `show`, `create`, `store`, `edit`, `update`, `destroy`). When an operation doesn't fit those verbs, create a focused sub-resource handler module rather than adding custom verb functions to an existing resource.
-- Write expressive, direct, idiomatic Rust. Favor clear domain names, short cohesive functions, and shallow structure over layers of indirection (no speculative repositories or abstract wrappers). Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.
-- Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`app.get`, `app.post`, etc.) with subsystem fakes (`queue::fake`, `mail::fake`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
+Do not assume that a feature, dependency or service is enabled just because it is part of the broader ecosystem. Inspect the actual project configuration.
 
-## Skills
+## Project structure
 
-Load the relevant skill under `.agents/skills/` when working on these areas:
+Use the existing structure as the source of truth.
 
-- `writing-laravel-rust-apps` — Locating version-matched framework docs, application structure, resource handlers, action functions, and Rust style.
-- `database-and-models` — Models, typed queries, relationships, forward-only migrations, schema builder, and factories.
-- `validation-and-input` — Typed request bodies (`Valid<T>`), query structs (`Query<T>`), authorization hooks, and custom rules.
-- `auth-and-authorization` — Session/request authentication, auth pages, `#[policy]` structs, and permission checks.
-- `queues-and-workflows` — Queued jobs, durable workflows, events, listeners, and scheduled tasks.
-- `testing-laravel-rust-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
-- `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
-- `upgrading-laravel-rust` — Upgrading `laravel-rust` to the latest release and applying applicable changes from the bundled `docs/upgrade.md`.
+Relevant locations include:
+
+- `src/app.rs`: application configuration.
+- `src/routes/`: route definitions.
+- `src/http/guards.rs`: HTTP authentication guards.
+- `src/http/handlers/`: HTTP handlers, including authentication.
+- `src/models/`: data models.
+- `src/actions/`: application actions.
+- `src/config/`: configuration.
+- `database/migrations/`: Rust-based database migrations.
+- `database/schema/`: currently a placeholder directory, not an authoritative SQL schema.
+- `tests/`: application tests.
+- `.agents/skills/`: project-specific skills.
+
+Database migrations are implemented as Rust files. Do not assume that this project uses conventional SQL migration files or that `database/schema/` contains a complete schema.
+
+## Authentication and authorization
+
+Authentication currently includes JWT-based token handling.
+
+Relevant implementation files include:
+
+- `src/http/handlers/auth.rs`
+- `src/http/guards.rs`
+- `src/app.rs`
+
+Before changing authentication or authorization:
+
+1. Inspect the existing implementation.
+2. Understand how tokens are generated, validated and revoked.
+3. Inspect the guards and their integration with the application.
+4. Review the relevant authorization policies and existing conventions.
+5. Preserve compatibility with the current implementation unless the requested task explicitly requires changing it.
+
+Do not introduce a different authentication mechanism, token format, expiration policy or authorization architecture without a concrete requirement.
+
+Never assume that a route is protected simply because an authentication component exists. Verify the actual route configuration.
+
+## Project skills
+
+The project contains these skills under `.agents/skills/`:
+
+- `auth-and-authorization`
+- `database-and-models`
+- `inertia-frontend`
+- `queues-and-workflows`
+- `testing-laravel-rust-apps`
+- `upgrading-laravel-rust`
+- `validation-and-input`
+- `writing-laravel-rust-apps`
+
+Discover and read the relevant skill using the mechanisms available in OpenCode before performing work in its area.
+
+Use the skills as specialized project guidance. Do not assume that every skill applies to every task.
+
+Do not invent skill names, interfaces or commands.
+
+## Development tools
+
+### Rust Analyzer MCP
+
+The project has a project-scoped `rust-analyzer-mcp` server configured in `opencode.json`.
+
+The following MCP operations have been verified in this environment:
+
+- `rust-analyzer_rust_analyzer_definition`
+- `rust-analyzer_rust_analyzer_references`
+
+Use these operations when semantic navigation is useful.
+
+Other MCP capabilities may be discovered and used if OpenCode confirms that they are available. Do not assume their availability or invent tool names.
+
+Prefer semantic navigation when investigating symbol definitions and references, instead of relying exclusively on text searches.
+
+### OpenCode tools
+
+Use the file, search, editing and shell tools available in the current OpenCode environment.
+
+Inspect files before modifying them. Use the tools that are actually available rather than assuming a particular internal interface.
+
+## Working principles
+
+### Autonomy
+
+Work autonomously on the task the user requested.
+
+The normal workflow is:
+
+1. Understand the request.
+2. Inspect the relevant code, configuration and documentation.
+3. Read applicable project skills.
+4. Identify the implementation approach.
+5. Make the necessary changes.
+6. Review the resulting changes.
+7. Perform relevant verification.
+8. Report what was changed and what was verified.
+
+Do not ask for authorization for every ordinary investigation, file read, edit or verification step.
+
+Ask for clarification only when a genuine ambiguity prevents a correct implementation or when different interpretations would lead to materially different results.
+
+### Accuracy
+
+- Base conclusions on the actual repository, not assumptions.
+- Inspect existing implementations before proposing replacements.
+- Do not invent APIs, methods, dependencies, configuration options or framework capabilities.
+- Do not confuse Laravel for Rust with PHP Laravel.
+- Do not assume conventional Laravel commands such as `artisan`, `tinker` or PHP-based workflows are available.
+- When uncertain, investigate and distinguish confirmed facts from hypotheses.
+- Preserve existing conventions unless there is a clear reason to change them.
+
+### Scope control
+
+- Modify only what is necessary for the requested task.
+- Avoid unrelated refactoring, dependency changes and architectural changes.
+- Do not create duplicate implementations when an existing one can be extended.
+- Do not change infrastructure, external services or project configuration unless the task requires it.
+- Never expose secrets, credentials, tokens or private environment values in reports or generated files.
+
+### Verification
+
+Verification should be proportional to the changes.
+
+- Do not automatically run `cargo check`, Clippy or the complete test suite after every task.
+- Inspect the relevant testing skill and project instructions before choosing verification commands.
+- Run appropriate checks when they are relevant to the requested change.
+- Do not claim that a check passed unless it was actually executed and its result was inspected.
+- If a check cannot be run, explain why.
+
+### Safety
+
+Do not perform destructive operations without explicit user confirmation.
+
+This includes deleting project data, dropping databases, resetting environments, removing substantial functionality or overwriting important user data.
+
+Also request confirmation before making significant changes outside the requested scope.
+
+Normal implementation work within the explicitly requested scope does not require repeated confirmation.
+
+## Communication
+
+At the end of a task, report concisely:
+
+- What was investigated.
+- What files were changed.
+- What implementation decisions were made.
+- What verification was performed and its actual result.
+- Any remaining limitations or unresolved issues.
+
+Do not claim completion of work that was not performed.
