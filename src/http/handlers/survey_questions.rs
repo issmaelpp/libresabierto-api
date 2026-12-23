@@ -58,8 +58,6 @@ pub async fn store(
     survey: Survey,
     Valid(form): Valid<CreateSurveyQuestion>,
 ) -> laravel::Result<Created<Value>> {
-    ensure_no_submissions(survey.id).await?;
-
     if matches!(
         form.question_type,
         SurveyQuestionType::SingleChoice | SurveyQuestionType::MultipleChoice
@@ -77,6 +75,8 @@ pub async fn store(
     }
 
     let (question, options) = db::transaction(async |_| {
+        lock_survey(survey.id).await?;
+        ensure_no_submissions(survey.id).await?;
         let question = create!(SurveyQuestion {
             survey_id: survey.id,
             prompt: &form.prompt,
@@ -115,13 +115,19 @@ pub async fn store(
 pub async fn update(
     Authenticated(_user): Authenticated<User>,
     survey: Survey,
-    mut survey_question: SurveyQuestion,
+    survey_question: SurveyQuestion,
     Valid(form): Valid<UpdateSurveyQuestion>,
 ) -> laravel::Result<Json<SurveyQuestion>> {
     laravel::abort_if(survey_question.survey_id != survey.id, 404)?;
-    ensure_no_submissions(survey.id).await?;
 
-    update!(survey_question { ..form }).await?;
+    let survey_question = db::transaction(async |_| {
+        lock_survey(survey.id).await?;
+        ensure_no_submissions(survey.id).await?;
+        let mut survey_question = survey_question;
+        update!(survey_question { ..form }).await?;
+        Ok(survey_question)
+    })
+    .await?;
 
     Ok(Json(survey_question))
 }
@@ -133,11 +139,25 @@ pub async fn destroy(
 ) -> laravel::Result<NoContent> {
     user.authorize(SurveyPolicy::update, &survey).await?;
     laravel::abort_if(survey_question.survey_id != survey.id, 404)?;
-    ensure_no_submissions(survey.id).await?;
 
-    survey_question.delete().await?;
+    db::transaction(async |_| {
+        lock_survey(survey.id).await?;
+        ensure_no_submissions(survey.id).await?;
+        survey_question.delete().await?;
+        Ok(())
+    })
+    .await?;
 
     Ok(NoContent)
+}
+
+async fn lock_survey(survey_id: u64) -> laravel::Result<()> {
+    Survey::query()
+        .filter(Survey::id.eq(survey_id))
+        .lock_for_update()
+        .first_or_fail()
+        .await?;
+    Ok(())
 }
 
 async fn ensure_no_submissions(survey_id: u64) -> laravel::Result<()> {

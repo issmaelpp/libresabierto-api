@@ -1,4 +1,5 @@
 use laravel::auth::Authenticated;
+use laravel::db;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::pagination::Paginator;
@@ -169,52 +170,64 @@ pub async fn store(
 }
 
 pub async fn update(
-    Authenticated(_user): Authenticated<User>,
-    mut survey: Survey,
+    Authenticated(user): Authenticated<User>,
+    survey: Survey,
     Valid(form): Valid<UpdateSurvey>,
 ) -> laravel::Result<Json<Survey>> {
     if let Sometimes::Present(Some(zone_id)) = form.zone_id {
         ensure_active_zone(zone_id).await?;
     }
 
-    let has_submissions = SurveySubmission::query()
-        .filter(SurveySubmission::survey_id.eq(survey.id))
-        .exists()
-        .await?;
+    let survey_id = survey.id;
+    let survey = db::transaction(async |_| {
+        let mut survey = Survey::query()
+            .filter(Survey::id.eq(survey_id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        SurveyPolicy::update(&user, &survey).authorize()?;
 
-    if let Sometimes::Present(new_mode) = form.response_mode
-        && new_mode != survey.response_mode
-        && has_submissions
-    {
-        return Err(conflict(
-            "Cannot change survey response_mode after submissions have been recorded.",
-        ));
-    }
+        let has_submissions = SurveySubmission::query()
+            .filter(SurveySubmission::survey_id.eq(survey.id))
+            .exists()
+            .await?;
 
-    if let Sometimes::Present(new_visibility) = form.results_visibility
-        && new_visibility != survey.results_visibility
-        && has_submissions
-    {
-        return Err(conflict(
-            "Cannot change survey results_visibility after submissions have been recorded.",
-        ));
-    }
+        if let Sometimes::Present(new_mode) = form.response_mode
+            && new_mode != survey.response_mode
+            && has_submissions
+        {
+            return Err(conflict(
+                "Cannot change survey response_mode after submissions have been recorded.",
+            ));
+        }
 
-    let starts_at = match form.starts_at {
-        Sometimes::Present(val) => val,
-        Sometimes::Missing => survey.starts_at,
-    };
-    let ends_at = match form.ends_at {
-        Sometimes::Present(val) => val,
-        Sometimes::Missing => survey.ends_at,
-    };
-    if let (Some(starts), Some(ends)) = (starts_at, ends_at)
-        && ends <= starts
-    {
-        invalid!(ends_at => "The end time must be after the start time.");
-    }
+        if let Sometimes::Present(new_visibility) = form.results_visibility
+            && new_visibility != survey.results_visibility
+            && has_submissions
+        {
+            return Err(conflict(
+                "Cannot change survey results_visibility after submissions have been recorded.",
+            ));
+        }
 
-    update!(survey { ..form }).await?;
+        let starts_at = match form.starts_at {
+            Sometimes::Present(val) => val,
+            Sometimes::Missing => survey.starts_at,
+        };
+        let ends_at = match form.ends_at {
+            Sometimes::Present(val) => val,
+            Sometimes::Missing => survey.ends_at,
+        };
+        if let (Some(starts), Some(ends)) = (starts_at, ends_at)
+            && ends <= starts
+        {
+            invalid!(ends_at => "The end time must be after the start time.");
+        }
+
+        update!(survey { ..form }).await?;
+        Ok(survey)
+    })
+    .await?;
 
     Ok(Json(survey))
 }
