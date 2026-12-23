@@ -9,7 +9,11 @@ use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
 use crate::http::guards::optional_user;
-use crate::models::{Analysis, AnalysisClaim, AnalysisPolicy, AnalysisStatus, User, Zone};
+use crate::http::handlers::dataset_versions::DatasetVersionView;
+use crate::models::{
+    Analysis, AnalysisClaim, AnalysisDatasetVersion, AnalysisPolicy, AnalysisStatus, AnalysisSurvey, ClaimSource,
+    DatasetVersion, User, Zone,
+};
 
 #[laravel::query]
 pub struct AnalysisFilters {
@@ -101,18 +105,90 @@ pub async fn show(analysis: Analysis, request: Request) -> laravel::Result<Json<
     let viewer = optional_user(&request).await?;
     AnalysisPolicy::view(viewer.as_ref(), &analysis).authorize()?;
 
-    let can_moderate = viewer.is_some_and(|u| u.role.can_moderate());
+    let can_moderate = viewer.as_ref().is_some_and(|u| u.role.can_moderate());
     let mut claims_query =
         AnalysisClaim::query().filter(AnalysisClaim::analysis_id.eq(analysis.id) & AnalysisClaim::deleted_at.is_null());
     if !can_moderate {
         claims_query = claims_query.filter(AnalysisClaim::hidden_at.is_null());
     }
 
-    let claims = claims_query.order_by(AnalysisClaim::id).get().await?;
+    let claims = claims_query
+        .with((AnalysisClaim::sources.with(ClaimSource::source), AnalysisClaim::reviews))
+        .order_by(AnalysisClaim::id)
+        .get()
+        .await?;
+
+    let dataset_links = AnalysisDatasetVersion::query()
+        .filter(AnalysisDatasetVersion::analysis_id.eq(analysis.id))
+        .with(AnalysisDatasetVersion::dataset_version.with((DatasetVersion::dataset, DatasetVersion::resources)))
+        .order_by(AnalysisDatasetVersion::id)
+        .get()
+        .await?;
+    let dataset_versions: Vec<Value> = dataset_links
+        .iter()
+        .filter(|link| {
+            let dataset = &link.dataset_version.dataset;
+            dataset.deleted_at.is_none() && (dataset.hidden_at.is_none() || can_moderate)
+        })
+        .map(|link| {
+            let version = &link.dataset_version;
+            let dataset = &version.dataset;
+            json!({
+                "id": link.id,
+                "analysis_id": link.analysis_id,
+                "dataset_version_id": link.dataset_version_id,
+                "dataset": {
+                    "id": dataset.id,
+                    "title": dataset.title,
+                    "slug": dataset.slug,
+                    "status": dataset.status,
+                },
+                "version": DatasetVersionView::new(version),
+                "created_at": link.created_at,
+            })
+        })
+        .collect();
+
+    let survey_links = AnalysisSurvey::query()
+        .filter(AnalysisSurvey::analysis_id.eq(analysis.id))
+        .with(AnalysisSurvey::survey)
+        .order_by(AnalysisSurvey::id)
+        .get()
+        .await?;
+    let surveys: Vec<Value> = survey_links
+        .iter()
+        .filter(|link| {
+            let survey = &link.survey;
+            survey.deleted_at.is_none() && (survey.hidden_at.is_none() || can_moderate)
+        })
+        .map(|link| {
+            let survey = &link.survey;
+            json!({
+                "id": link.id,
+                "analysis_id": link.analysis_id,
+                "survey_id": link.survey_id,
+                "data_cutoff_at": link.data_cutoff_at,
+                "survey": {
+                    "id": survey.id,
+                    "title": survey.title,
+                    "slug": survey.slug,
+                    "status": survey.status,
+                    "results_visibility": survey.results_visibility,
+                },
+                "results_path": format!(
+                    "/api/v1/surveys/{}/results?data_cutoff_at={}",
+                    link.survey_id, link.data_cutoff_at
+                ),
+                "created_at": link.created_at,
+            })
+        })
+        .collect();
 
     Ok(Json(json!({
         "analysis": analysis,
         "claims": claims,
+        "dataset_versions": dataset_versions,
+        "surveys": surveys,
     })))
 }
 
