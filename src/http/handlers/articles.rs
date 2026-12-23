@@ -212,7 +212,7 @@ pub async fn update(
         && content_changed
         && change_summary
             .as_deref()
-            .map_or(true, |summary| summary.trim().is_empty())
+            .is_none_or(|summary| summary.trim().is_empty())
     {
         invalid!(change_summary => "Published article corrections require a change summary.");
     }
