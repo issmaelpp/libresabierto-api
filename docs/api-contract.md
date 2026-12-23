@@ -1,6 +1,6 @@
 # Contrato de la API (`/api/v1`)
 
-Esta guía describe el contrato HTTP de la API de LibreSabierto para que un cliente
+Esta guía describe el contrato HTTP de la API de LibresAbierto para que un cliente
 pueda integrarse sin leer el código Rust. La especificación OpenAPI 3.1 exacta se
 sirve en:
 
