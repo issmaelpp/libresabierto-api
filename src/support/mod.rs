@@ -3,6 +3,8 @@ use laravel::time::Timestamp;
 
 use crate::models::User;
 
+pub mod checksum;
+
 #[derive(Debug, thiserror::Error, Status)]
 #[error("{0}")]
 #[status(409)]

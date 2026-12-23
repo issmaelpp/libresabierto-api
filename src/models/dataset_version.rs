@@ -11,6 +11,7 @@ pub struct DatasetVersion {
     pub version_label: String,
     pub description: Option<String>,
     pub published_at: Option<Timestamp>,
+    pub previous_version_id: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -18,6 +19,10 @@ pub struct DatasetVersion {
     pub dataset: BelongsTo<Dataset>,
     #[belongs_to]
     pub created_by: BelongsTo<User>,
+    #[belongs_to]
+    pub previous_version: BelongsTo<Option<DatasetVersion>>,
+    #[has_many(foreign_key = "previous_version_id")]
+    pub next_versions: HasMany<DatasetVersion>,
     #[has_many]
     pub resources: HasMany<DatasetResource>,
 }
