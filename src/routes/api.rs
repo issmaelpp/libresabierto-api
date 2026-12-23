@@ -7,8 +7,9 @@ use crate::http::guards::{JwtGuard, ensure_active_account};
 use crate::http::handlers::{
     analyses, analysis_claims, analysis_comments, analysis_publications, article_comments, article_publications,
     article_reactions, article_sources, articles, auth, catalogs, claim_reviews, dataset_publications,
-    dataset_versions, datasets, information_requests, moderation_actions, openapi, reports, sources, survey_questions,
-    survey_results, survey_statuses, survey_submissions, surveys, tokens, users,
+    dataset_versions, datasets, information_request_documents, information_request_publications,
+    information_requests, moderation_actions, openapi, reports, sources, survey_questions, survey_results,
+    survey_statuses, survey_submissions, surveys, tokens, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -34,6 +35,15 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(6).bucket("email-verification"));
 
     route.get("/users/{user}", users::show);
+
+    route.get(
+        "/information-requests/public/{public_url}",
+        information_requests::show_public,
+    );
+    route.get(
+        "/public/information-requests/{public_url}",
+        information_requests::show_public,
+    );
 
     route.get("/zones", catalogs::zones_index);
     route.get("/categories", catalogs::categories_index);
@@ -114,6 +124,26 @@ pub fn routes(route: &mut Router) {
                 route.post(
                     "/information-requests/{information_request}/events",
                     information_requests::store_event,
+                );
+                route.get(
+                    "/information-requests/{information_request}/documents",
+                    information_request_documents::index,
+                );
+                route.post(
+                    "/information-requests/{information_request}/documents",
+                    information_request_documents::store,
+                );
+                route.get(
+                    "/information-requests/{information_request}/documents/{information_request_document}",
+                    information_request_documents::show,
+                );
+                route.post(
+                    "/information-requests/{information_request}/publication",
+                    information_request_publications::store,
+                );
+                route.delete(
+                    "/information-requests/{information_request}/publication",
+                    information_request_publications::destroy,
                 );
 
                 route.post("/sources", sources::store);

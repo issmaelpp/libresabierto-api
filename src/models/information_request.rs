@@ -87,6 +87,14 @@ impl InformationRequestPolicy {
     pub fn register_event(user: &User, information_request: &InformationRequest) -> Access {
         Self::owner_visible_access(user, information_request)
     }
+
+    pub fn register_document(user: &User, information_request: &InformationRequest) -> Access {
+        Self::owner_visible_access(user, information_request)
+    }
+
+    pub fn publish(user: &User, information_request: &InformationRequest) -> Access {
+        Self::owner_visible_access(user, information_request)
+    }
 }
 
 impl InformationRequestPolicy {

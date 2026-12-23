@@ -2010,6 +2010,53 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/information-requests/public/{public_url}:
+    get:
+      tags: [Information Requests]
+      summary: Show a published information request without personal data
+      description: Public, unauthenticated view. Returns 404 for drafts, hidden, deleted or unknown requests.
+      parameters:
+        - { name: public_url, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Sanitized public request, timeline and document metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  information_request: { $ref: "#/components/schemas/PublicInformationRequest" }
+                  organization: { $ref: "#/components/schemas/PublicOrganization" }
+                  events:
+                    type: array
+                    items: { $ref: "#/components/schemas/PublicInformationRequestEvent" }
+                  documents:
+                    type: array
+                    items: { $ref: "#/components/schemas/PublicInformationRequestDocument" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/public/information-requests/{public_url}:
+    get:
+      tags: [Information Requests]
+      summary: Alias for the public information request view
+      parameters:
+        - { name: public_url, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Sanitized public request, timeline and document metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  information_request: { $ref: "#/components/schemas/PublicInformationRequest" }
+                  organization: { $ref: "#/components/schemas/PublicOrganization" }
+                  events:
+                    type: array
+                    items: { $ref: "#/components/schemas/PublicInformationRequestEvent" }
+                  documents:
+                    type: array
+                    items: { $ref: "#/components/schemas/PublicInformationRequestDocument" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/information-requests/{information_request}:
     get:
       tags: [Information Requests]
@@ -2030,6 +2077,9 @@ paths:
                   events:
                     type: array
                     items: { $ref: "#/components/schemas/InformationRequestEvent" }
+                  documents:
+                    type: array
+                    items: { $ref: "#/components/schemas/InformationRequestDocument" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2075,7 +2125,11 @@ paths:
   /api/v1/information-requests/{information_request}/events:
     post:
       tags: [Information Requests]
-      summary: Append a timeline event
+      summary: Append a timeline event (validated state transition)
+      description: |
+        Events are append-only and projected into the request status and timestamps in the same
+        transaction. Invalid transitions return 409. `submitted` is only allowed from `draft`;
+        `note` is always allowed; `deadline_extended` is rejected on drafts and closed requests.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: information_request, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -2111,7 +2165,106 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/information-requests/{information_request}/documents:
+    get:
+      tags: [Information Requests]
+      summary: List request and response documents
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: information_request, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Documents in chronological order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/InformationRequestDocument" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Information Requests]
+      summary: Attach a request, response, appeal or other document
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: information_request, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, storage_path]
+              properties:
+                title: { type: string, maxLength: 255 }
+                storage_path: { type: string, maxLength: 500 }
+                mime_type: { type: string, nullable: true, maxLength: 255 }
+                size_bytes: { type: integer, format: int64, nullable: true, minimum: 0 }
+                received_at: { type: string, format: date-time, nullable: true }
+                kind: { type: string, enum: [request, response, appeal, other], default: other }
+      responses:
+        "201":
+          description: Created document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InformationRequestDocument" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/information-requests/{information_request}/documents/{information_request_document}:
+    get:
+      tags: [Information Requests]
+      summary: Show one document belonging to a request
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: information_request, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: information_request_document, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Document metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InformationRequestDocument" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/information-requests/{information_request}/publication:
+    post:
+      tags: [Information Requests]
+      summary: Publish a submitted request at an opaque public URL
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: information_request, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Published request with the opaque public_url token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InformationRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Information Requests]
+      summary: Unpublish a request and invalidate its public URL
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: information_request, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Unpublished request with public_url set to null
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InformationRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/reports:
     get:
       tags: [Reports]
@@ -2820,6 +2973,82 @@ components:
         occurred_at: { type: string, format: date-time }
         new_due_at: { type: string, format: date-time, nullable: true }
         note: { type: string, nullable: true }
+    InformationRequestDocument:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        information_request_id: { type: integer, format: int64 }
+        title: { type: string }
+        storage_path: { type: string }
+        mime_type: { type: string, nullable: true }
+        size_bytes: { type: integer, format: int64, nullable: true }
+        received_at: { type: string, format: date-time, nullable: true }
+        kind: { type: string, enum: [request, response, appeal, other] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    PublicInformationRequest:
+      type: object
+      description: Public representation without requester identifiers or moderation fields.
+      properties:
+        id: { type: integer, format: int64 }
+        reference_code: { type: string, nullable: true }
+        subject: { type: string }
+        request_body: { type: string }
+        legal_basis: { type: string, nullable: true }
+        status:
+          type: string
+          enum: [draft, submitted, acknowledged, partially_answered, answered, rejected, no_response, appealed, closed]
+        submitted_at: { type: string, format: date-time, nullable: true }
+        due_at: { type: string, format: date-time, nullable: true }
+        answered_at: { type: string, format: date-time, nullable: true }
+        appealed_at: { type: string, format: date-time, nullable: true }
+        public_url: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    PublicInformationRequestEvent:
+      type: object
+      description: Public timeline event without actor identifiers or private notes.
+      properties:
+        id: { type: integer, format: int64 }
+        information_request_id: { type: integer, format: int64 }
+        kind:
+          type: string
+          enum:
+            - submitted
+            - acknowledged
+            - partially_answered
+            - answered
+            - rejected
+            - no_response
+            - deadline_extended
+            - appealed
+            - closed
+            - note
+        occurred_at: { type: string, format: date-time }
+        new_due_at: { type: string, format: date-time, nullable: true }
+    PublicInformationRequestDocument:
+      type: object
+      description: Public document metadata without internal storage paths.
+      properties:
+        id: { type: integer, format: int64 }
+        information_request_id: { type: integer, format: int64 }
+        title: { type: string }
+        mime_type: { type: string, nullable: true }
+        size_bytes: { type: integer, format: int64, nullable: true }
+        received_at: { type: string, format: date-time, nullable: true }
+        kind: { type: string, enum: [request, response, appeal, other] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    PublicOrganization:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+        kind: { type: string, enum: [state, municipality, university, ngo, international, community, other] }
+        parent_id: { type: integer, format: int64, nullable: true }
+        website: { type: string, nullable: true }
+        description: { type: string, nullable: true }
     Report:
       type: object
       properties:
