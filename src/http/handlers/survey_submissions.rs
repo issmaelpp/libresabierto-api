@@ -44,59 +44,65 @@ pub async fn store(
     survey: Survey,
     Valid(form): Valid<SubmitSurvey>,
 ) -> laravel::Result<Created<Value>> {
-    let questions = SurveyQuestion::query()
-        .filter(SurveyQuestion::survey_id.eq(survey.id))
-        .with(SurveyQuestion::options)
-        .get()
-        .await?;
+    let submitted_on = match db::transaction(async |_| {
+        let survey = Survey::query()
+            .filter(Survey::id.eq(survey.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        SurveyPolicy::participate(&user, &survey).authorize()?;
 
-    let question_map: HashMap<u64, &SurveyQuestion> = questions.iter().map(|q| (q.id, q)).collect();
-    let mut answered_questions = HashSet::new();
+        let questions = SurveyQuestion::query()
+            .filter(SurveyQuestion::survey_id.eq(survey.id))
+            .with(SurveyQuestion::options)
+            .get()
+            .await?;
 
-    for answer in &form.answers {
-        let Some(question) = question_map.get(&answer.question_id) else {
-            invalid!(answers => "An answer references a question that does not belong to this survey.");
+        let question_map: HashMap<u64, &SurveyQuestion> = questions.iter().map(|q| (q.id, q)).collect();
+        let mut answered_questions = HashSet::new();
+
+        for answer in &form.answers {
+            let Some(question) = question_map.get(&answer.question_id) else {
+                invalid!(answers => "An answer references a question that does not belong to this survey.");
+            };
+            if !answered_questions.insert(question.id) {
+                invalid!(answers => "Duplicate answers for the same question are not allowed.");
+            }
+            validate_answer_for_question(question, answer).await?;
+        }
+
+        for question in &questions {
+            if question.required && !answered_questions.contains(&question.id) {
+                invalid!(answers => format!("Question `{}` is required.", question.prompt));
+            }
+        }
+
+        let (user_id, participant_hash) = match survey.response_mode {
+            SurveyResponseMode::Identified => (Some(user.id), None),
+            SurveyResponseMode::Anonymous => (None, Some(compute_participant_hash(survey.id, user.id)?)),
         };
-        if !answered_questions.insert(question.id) {
-            invalid!(answers => "Duplicate answers for the same question are not allowed.");
+
+        let duplicate = match survey.response_mode {
+            SurveyResponseMode::Identified => {
+                SurveySubmission::query()
+                    .filter(SurveySubmission::survey_id.eq(survey.id) & SurveySubmission::user_id.eq(user.id))
+                    .exists()
+                    .await?
+            }
+            SurveyResponseMode::Anonymous => {
+                let hash = participant_hash.as_deref().unwrap_or_default();
+                SurveySubmission::query()
+                    .filter(SurveySubmission::survey_id.eq(survey.id) & SurveySubmission::participant_hash.eq(hash))
+                    .exists()
+                    .await?
+            }
+        };
+
+        if duplicate {
+            return Err(conflict("You have already submitted a response to this survey."));
         }
-        validate_answer_for_question(question, answer).await?;
-    }
 
-    for question in &questions {
-        if question.required && !answered_questions.contains(&question.id) {
-            invalid!(answers => format!("Question `{}` is required.", question.prompt));
-        }
-    }
-
-    let (user_id, participant_hash) = match survey.response_mode {
-        SurveyResponseMode::Identified => (Some(user.id), None),
-        SurveyResponseMode::Anonymous => (None, Some(compute_participant_hash(survey.id, user.id)?)),
-    };
-
-    let duplicate = match survey.response_mode {
-        SurveyResponseMode::Identified => {
-            SurveySubmission::query()
-                .filter(SurveySubmission::survey_id.eq(survey.id) & SurveySubmission::user_id.eq(user.id))
-                .exists()
-                .await?
-        }
-        SurveyResponseMode::Anonymous => {
-            let hash = participant_hash.as_deref().unwrap_or_default();
-            SurveySubmission::query()
-                .filter(SurveySubmission::survey_id.eq(survey.id) & SurveySubmission::participant_hash.eq(hash))
-                .exists()
-                .await?
-        }
-    };
-
-    if duplicate {
-        return Err(conflict("You have already submitted a response to this survey."));
-    }
-
-    let submitted_on = Some(laravel::now().date());
-
-    db::transaction(async |_| {
+        let submitted_on = Some(laravel::now().date());
         let submission = create!(SurveySubmission {
             survey_id: survey.id,
             user_id,
@@ -137,9 +143,16 @@ pub async fn store(
             }
         }
 
-        Ok(())
+        Ok(submitted_on)
     })
-    .await?;
+    .await
+    {
+        Ok(submitted_on) => submitted_on,
+        Err(error) if db::is_unique_violation(&error) => {
+            return Err(conflict("You have already submitted a response to this survey."));
+        }
+        Err(error) => return Err(error),
+    };
 
     Ok(Created(json!({
         "submitted": true,

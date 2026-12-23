@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
 use laravel::prelude::*;
+use laravel::time::Timestamp;
+use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::http::guards::optional_user;
@@ -8,9 +10,15 @@ use crate::models::{Survey, SurveyAnswer, SurveyPolicy, SurveyQuestion, SurveyQu
 
 const MIN_CELL_COUNT: u64 = 5;
 
+#[laravel::query]
+pub struct SurveyResultsQuery {
+    pub data_cutoff_at: Option<String>,
+}
+
 #[derive(Serialize)]
 pub struct SurveyResultsResponse {
     pub survey_id: u64,
+    pub data_cutoff_at: Option<Timestamp>,
     pub suppression_threshold: u64,
     pub total_submissions: Option<u64>,
     pub total_submissions_suppressed: bool,
@@ -33,14 +41,37 @@ pub struct ResultCell {
     pub suppressed: bool,
 }
 
-pub async fn show(survey: Survey, request: Request) -> laravel::Result<Json<SurveyResultsResponse>> {
+pub async fn show(
+    survey: Survey,
+    Query(filters): Query<SurveyResultsQuery>,
+    request: Request,
+) -> laravel::Result<Json<SurveyResultsResponse>> {
     let viewer = optional_user(&request).await?;
     SurveyPolicy::view_results(viewer.as_ref(), &survey).authorize()?;
 
-    let total_submissions = SurveySubmission::query()
-        .filter(SurveySubmission::survey_id.eq(survey.id))
-        .count()
-        .await?;
+    let data_cutoff_at = match filters.data_cutoff_at {
+        Some(raw) => match raw.parse::<Timestamp>() {
+            Ok(cutoff) => Some(cutoff),
+            Err(_) => invalid!(data_cutoff_at => "The data cutoff must be an RFC 3339 timestamp."),
+        },
+        None => None,
+    };
+
+    let (total_submissions, submission_ids) = if let Some(cutoff) = data_cutoff_at {
+        let cutoff_date = cutoff.in_tz("UTC")?.date();
+        let submissions = SurveySubmission::query()
+            .filter(SurveySubmission::survey_id.eq(survey.id) & SurveySubmission::submitted_on.le(cutoff_date))
+            .get()
+            .await?;
+        let ids: Vec<u64> = submissions.iter().map(|submission| submission.id).collect();
+        (ids.len() as u64, Some(ids))
+    } else {
+        let total = SurveySubmission::query()
+            .filter(SurveySubmission::survey_id.eq(survey.id))
+            .count()
+            .await?;
+        (total, None)
+    };
 
     let questions = SurveyQuestion::query()
         .filter(SurveyQuestion::survey_id.eq(survey.id))
@@ -51,13 +82,15 @@ pub async fn show(survey: Survey, request: Request) -> laravel::Result<Json<Surv
         .await?;
 
     let question_ids: Vec<u64> = questions.iter().map(|q| q.id).collect();
-    let answers = if question_ids.is_empty() {
+    let no_submissions = submission_ids.as_ref().is_some_and(Vec::is_empty);
+    let answers = if question_ids.is_empty() || no_submissions {
         Vec::new()
     } else {
-        SurveyAnswer::query()
-            .filter(SurveyAnswer::question_id.is_in(question_ids))
-            .get()
-            .await?
+        let mut query = SurveyAnswer::query().filter(SurveyAnswer::question_id.is_in(&question_ids));
+        if let Some(ids) = &submission_ids {
+            query = query.filter(SurveyAnswer::submission_id.is_in(ids));
+        }
+        query.get().await?
     };
 
     let mut answers_by_question: HashMap<u64, Vec<&SurveyAnswer>> = HashMap::new();
@@ -82,6 +115,7 @@ pub async fn show(survey: Survey, request: Request) -> laravel::Result<Json<Surv
 
     Ok(Json(SurveyResultsResponse {
         survey_id: survey.id,
+        data_cutoff_at,
         suppression_threshold: MIN_CELL_COUNT,
         total_submissions: (total_submissions >= MIN_CELL_COUNT).then_some(total_submissions),
         total_submissions_suppressed: total_submissions < MIN_CELL_COUNT,
