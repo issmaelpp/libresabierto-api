@@ -31,6 +31,35 @@ limited to 5 requests per minute per IP; login is capped at 30 requests per minu
 5 failed attempts per minute per email/IP pair. Verification links and resend requests are
 limited to 6 per minute.
 
+## Open data
+
+Authenticated collaborators, editors and administrators can create draft datasets with
+`POST /api/v1/datasets` (`title`, `description`, `organization_id`, `license_id`, `origin`,
+`source_url`, `periodicity`). Datasets are listed with `GET /api/v1/datasets`, filtered by
+`q` (title, slug and description), `license_id`, `origin`, organization, zone, category and
+status; public callers only see published, non-hidden datasets. `GET /api/v1/datasets/{id}`
+resolves the public organization, license and provenance metadata and returns only sealed
+versions to public callers, while owners, editors and moderators also see drafts and
+unsealed versions.
+
+Versions are created with `POST /api/v1/datasets/{id}/versions` and automatically link to
+their predecessor through `previous_version_id`. Publishing a dataset with
+`POST /api/v1/datasets/{id}/publication` seals its existing versions. Versions on published
+datasets stay unsealed and hidden until sealed with
+`POST /api/v1/datasets/{id}/versions/{version_id}/publication`. Sealed versions are immutable:
+`409` is returned for new resources or a second seal, and archived datasets reject new
+versions and resources.
+
+Resources are added with `POST /api/v1/datasets/{id}/versions/{version_id}/resources`.
+Every new resource requires a canonical checksum (`sha256:<hex>`, `sha512:<hex>` or
+`md5:<hex>`, stored lowercase) and either a `storage_path` or `download_url`.
+`GET .../resources/{resource_id}/download` serves local files from private storage and
+redirects (`302`) to external URLs. `GET .../resources/{resource_id}/verification` checks
+local files against the declared checksum and size; external URLs return their declared
+checksum metadata without server-side fetching. `GET .../versions/{version_id}/manifest`
+returns the version's checksums, size, provenance and predecessor/successor lineage without
+exposing private `storage_path` values.
+
 ## Information requests
 
 Authenticated users with a verified email can create requests with
