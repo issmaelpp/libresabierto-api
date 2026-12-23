@@ -18,3 +18,7 @@
 /storage/framework/sessions/
 /target
 Thumbs.db
+.aider*
+opencode.json
+
+docs/temp/

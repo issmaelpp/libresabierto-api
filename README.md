@@ -1,4 +1,4 @@
-# LibreSabierto API
+# LibresAbierto API
 
 REST API built with Laravel for Rust.
 
