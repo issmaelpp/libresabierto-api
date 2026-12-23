@@ -14,8 +14,37 @@ async fn create_draft_article(app: &Application, author: &User, title: &str) -> 
         .expect("creation response includes the article ID"))
 }
 
+async fn create_source(app: &Application, author: &User) -> laravel::Result<u64> {
+    let response = app
+        .post("/api/v1/sources")
+        .acting_as(author)
+        .json(json!({
+            "title": "Official record",
+            "publisher": "Public agency",
+            "url": "https://records.example.org/doc",
+            "archived_url": "https://archive.example.org/doc",
+            "kind": "official_document",
+        }))
+        .await;
+    response.assert_created();
+
+    Ok(response.json()["id"].as_u64().expect("source ID"))
+}
+
+async fn link_source(app: &Application, author: &User, article_id: u64, source_id: u64) -> laravel::Result<()> {
+    app.post(format!("/api/v1/articles/{article_id}/sources"))
+        .acting_as(author)
+        .json(json!({ "source_id": source_id, "note": "Supporting evidence" }))
+        .await
+        .assert_created();
+
+    Ok(())
+}
+
 async fn published_article(app: &Application, author: &User, editor: &User, title: &str) -> laravel::Result<u64> {
     let article_id = create_draft_article(app, author, title).await?;
+    let source_id = create_source(app, author).await?;
+    link_source(app, author, article_id, source_id).await?;
     app.post(format!("/api/v1/articles/{article_id}/publication"))
         .acting_as(editor)
         .await
@@ -77,6 +106,8 @@ async fn only_collaborators_create_articles_and_guests_only_see_published(app: A
         .assert_ok()
         .assert_json_path("status", "in_review");
 
+    let source_id = create_source(&app, &author).await?;
+    link_source(&app, &author, article_id, source_id).await?;
     app.post(format!("/api/v1/articles/{article_id}/publication"))
         .acting_as(&editor)
         .await
@@ -164,6 +195,70 @@ async fn verified_users_can_comment_and_react_on_published_articles(app: Applica
         .acting_as(&commenter)
         .await
         .assert_status(204);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn published_articles_require_sources_and_keep_correction_history(app: Application) -> laravel::Result<()> {
+    let author = User::factory().with_role(UserRole::Collaborator).create().await?;
+    let editor = User::factory().with_role(UserRole::Editor).create().await?;
+    let article_id = create_draft_article(&app, &author, "Verified story").await?;
+
+    app.post(format!("/api/v1/articles/{article_id}/publication"))
+        .acting_as(&editor)
+        .await
+        .assert_status(422);
+
+    let source_id = create_source(&app, &author).await?;
+    link_source(&app, &author, article_id, source_id).await?;
+
+    app.post(format!("/api/v1/articles/{article_id}/publication"))
+        .acting_as(&editor)
+        .await
+        .assert_ok();
+
+    let public = app.get(format!("/api/v1/articles/{article_id}")).await;
+    public
+        .assert_ok()
+        .assert_json_path("article.status", "published")
+        .assert_json_path("sources.0.source.url", "https://records.example.org/doc")
+        .assert_json_path("sources.0.source.archived_url", "https://archive.example.org/doc");
+
+    app.patch(format!("/api/v1/articles/{article_id}"))
+        .acting_as(&editor)
+        .json(json!({ "body": "Corrected body." }))
+        .await
+        .assert_status(422);
+
+    app.patch(format!("/api/v1/articles/{article_id}"))
+        .acting_as(&editor)
+        .json(json!({
+            "body": "Corrected body.",
+            "change_summary": "Fixed the figure cited in the second paragraph.",
+        }))
+        .await
+        .assert_ok();
+
+    let history = app.get(format!("/api/v1/articles/{article_id}")).await;
+    history
+        .assert_ok()
+        .assert_json_path("article.body", "Corrected body.")
+        .assert_json_path("revisions.0.is_correction", true)
+        .assert_json_path(
+            "revisions.0.change_summary",
+            "Fixed the figure cited in the second paragraph.",
+        )
+        .assert_json_path("revisions.1.is_correction", false)
+        .assert_json_path("revisions.1.body", "Article body.");
+
+    app.delete(format!(
+        "/api/v1/articles/{article_id}/sources/{}",
+        public.json()["sources"][0]["id"]
+    ))
+    .acting_as(&editor)
+    .await
+    .assert_status(409);
 
     Ok(())
 }

@@ -13,6 +13,24 @@ async fn published_article(app: &Application) -> laravel::Result<(User, u64)> {
     created.assert_created();
     let article_id = created.json()["id"].as_u64().expect("article ID");
 
+    let source = app
+        .post("/api/v1/sources")
+        .acting_as(&author)
+        .json(json!({
+            "title": "Official record",
+            "url": "https://records.example.org/doc",
+            "kind": "official_document",
+        }))
+        .await;
+    source.assert_created();
+    let source_id = source.json()["id"].as_u64().expect("source ID");
+
+    app.post(format!("/api/v1/articles/{article_id}/sources"))
+        .acting_as(&author)
+        .json(json!({ "source_id": source_id }))
+        .await
+        .assert_created();
+
     app.post(format!("/api/v1/articles/{article_id}/publication"))
         .acting_as(&editor)
         .await

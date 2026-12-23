@@ -749,7 +749,7 @@ paths:
   /api/v1/articles/{article}:
     get:
       tags: [Articles]
-      summary: Show an article and its revisions
+      summary: Show an article with its sources and revision history
       parameters:
         - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
       responses:
@@ -764,10 +764,13 @@ paths:
                   revisions:
                     type: array
                     items: { type: object }
+                  sources:
+                    type: array
+                    items: { type: object }
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
       tags: [Articles]
-      summary: Update an article
+      summary: Update an article (published corrections require change_summary)
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -805,6 +808,68 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/sources:
+    post:
+      tags: [Articles]
+      summary: Create a verification source
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, kind]
+              properties:
+                title: { type: string, maxLength: 255 }
+                publisher: { type: string, maxLength: 255 }
+                url: { type: string, format: uri, maxLength: 500 }
+                archived_url: { type: string, format: uri, maxLength: 500 }
+                kind: { type: string }
+                description: { type: string, maxLength: 5000 }
+      responses:
+        "201": { description: Created source }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/articles/{article}/sources:
+    post:
+      tags: [Articles]
+      summary: Link a source to an article
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_id]
+              properties:
+                source_id: { type: integer, format: int64 }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        "201": { description: Linked source }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Source already linked }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/articles/{article}/sources/{article_source}:
+    delete:
+      tags: [Articles]
+      summary: Unlink a source from an article
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: article, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: article_source, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "204": { description: Unlinked source }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Published article must keep at least one source }
   /api/v1/articles/{article}/comments:
     get:
       tags: [Articles]
