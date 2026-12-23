@@ -4,7 +4,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::actions::reputation;
-use crate::models::{Dataset, DatasetPolicy, DatasetStatus, ReputationEventReason, User};
+use crate::models::{Dataset, DatasetPolicy, DatasetStatus, DatasetVersion, ReputationEventReason, User};
 use crate::support::conflict;
 
 pub async fn store(Authenticated(user): Authenticated<User>, mut dataset: Dataset) -> laravel::Result<Json<Dataset>> {
@@ -23,6 +23,18 @@ pub async fn store(Authenticated(user): Authenticated<User>, mut dataset: Datase
             published_at: dataset.published_at.or(Some(now)),
         })
         .await?;
+
+        let unsealed_versions = DatasetVersion::query()
+            .filter(DatasetVersion::dataset_id.eq(dataset.id) & DatasetVersion::published_at.is_null())
+            .lock_for_update()
+            .get()
+            .await?;
+        for mut version in unsealed_versions {
+            update!(version {
+                published_at: Some(now),
+            })
+            .await?;
+        }
 
         if first_publish {
             reputation::record(

@@ -1212,6 +1212,84 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/datasets/{dataset}/versions/{dataset_version}:
+    get:
+      tags: [Datasets]
+      summary: Show a dataset version with lineage and resources
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: dataset_version, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Version detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dataset: { $ref: "#/components/schemas/Dataset" }
+                  version: { $ref: "#/components/schemas/DatasetVersion" }
+                  predecessor: { $ref: "#/components/schemas/DatasetVersionSummary" }
+                  successor: { $ref: "#/components/schemas/DatasetVersionSummary" }
+                  resources:
+                    type: array
+                    items: { $ref: "#/components/schemas/DatasetResource" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/datasets/{dataset}/versions/{dataset_version}/publication:
+    post:
+      tags: [Datasets]
+      summary: Seal a dataset version for public access
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: dataset_version, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Sealed version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DatasetVersion" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/datasets/{dataset}/versions/{dataset_version}/manifest:
+    get:
+      tags: [Datasets]
+      summary: Get the immutable version manifest with checksums and lineage
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: dataset_version, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Version manifest
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dataset:
+                    type: object
+                    properties:
+                      id: { type: integer, format: int64 }
+                      title: { type: string }
+                      slug: { type: string }
+                      status: { $ref: "#/components/schemas/DatasetStatus" }
+                      origin: { $ref: "#/components/schemas/DatasetOrigin" }
+                      source_url: { type: string, nullable: true }
+                      organization_id: { type: integer, format: int64, nullable: true }
+                      license_id: { type: integer, format: int64, nullable: true }
+                      information_request_id: { type: integer, format: int64, nullable: true }
+                      organization: { $ref: "#/components/schemas/PublicOrganization" }
+                      license: { $ref: "#/components/schemas/PublicLicense" }
+                  version: { $ref: "#/components/schemas/DatasetVersion" }
+                  sealed: { type: boolean }
+                  predecessor: { $ref: "#/components/schemas/DatasetVersionSummary" }
+                  successor: { $ref: "#/components/schemas/DatasetVersionSummary" }
+                  resources:
+                    type: array
+                    items: { $ref: "#/components/schemas/DatasetResource" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/datasets/{dataset}/versions/{dataset_version}/resources:
     post:
       tags: [Datasets]
@@ -1246,6 +1324,42 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/datasets/{dataset}/versions/{dataset_version}/resources/{dataset_resource}/download:
+    get:
+      tags: [Datasets]
+      summary: Download a resource or redirect to its external URL
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: dataset_version, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: dataset_resource, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: File download from private storage
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "302":
+          description: Redirect to the resource's external download_url
+          headers:
+            Location:
+              schema: { type: string, format: uri }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/datasets/{dataset}/versions/{dataset_version}/resources/{dataset_resource}/verification:
+    get:
+      tags: [Datasets]
+      summary: Verify a resource against its declared checksum and size
+      parameters:
+        - { name: dataset, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: dataset_version, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: dataset_resource, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Verification result; external URLs are not fetched by the server
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResourceVerification" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/surveys:
     get:
       tags: [Surveys]
@@ -2350,11 +2464,58 @@ components:
         version_label: { type: string }
         description: { type: string, nullable: true }
         published_at: { type: string, format: date-time, nullable: true }
+        sealed: { type: boolean }
+        previous_version_id: { type: integer, format: int64, nullable: true }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         resources:
           type: array
           items: { $ref: "#/components/schemas/DatasetResource" }
+    DatasetDetail:
+      allOf:
+        - $ref: "#/components/schemas/Dataset"
+        - type: object
+          properties:
+            provenance:
+              type: object
+              properties:
+                origin: { $ref: "#/components/schemas/DatasetOrigin" }
+                source_url: { type: string, nullable: true }
+                organization_id: { type: integer, format: int64, nullable: true }
+                license_id: { type: integer, format: int64, nullable: true }
+                information_request_id: { type: integer, format: int64, nullable: true }
+            organization: { $ref: "#/components/schemas/PublicOrganization" }
+            license: { $ref: "#/components/schemas/PublicLicense" }
+    PublicOrganization:
+      type: object
+      nullable: true
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        slug: { type: string }
+        kind: { type: string, enum: [state, municipality, university, ngo, international, community, other] }
+        parent_id: { type: integer, format: int64, nullable: true }
+        website: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+    PublicLicense:
+      type: object
+      nullable: true
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        spdx_id: { type: string, nullable: true }
+        url: { type: string, nullable: true }
+        allows_commercial_use: { type: boolean }
+        allows_modifications: { type: boolean }
+    DatasetVersionSummary:
+      type: object
+      nullable: true
+      properties:
+        id: { type: integer, format: int64 }
+        version_label: { type: string }
+        published_at: { type: string, format: date-time, nullable: true }
+        sealed: { type: boolean }
+        previous_version_id: { type: integer, format: int64, nullable: true }
     DatasetResource:
       type: object
       properties:
@@ -2364,10 +2525,28 @@ components:
         description: { type: string, nullable: true }
         format: { type: string, enum: [csv, json, xlsx, pdf, geojson, xml, other] }
         mime_type: { type: string, nullable: true }
-        storage_path: { type: string, nullable: true }
         download_url: { type: string, nullable: true }
         size_bytes: { type: integer, format: int64, nullable: true }
         checksum: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        download_path: { type: string }
+        verification_path: { type: string }
+    ResourceVerification:
+      type: object
+      properties:
+        resource_id: { type: integer, format: int64 }
+        dataset_version_id: { type: integer, format: int64 }
+        verification_method: { type: string, enum: [local_storage, external_url] }
+        checksum_algorithm: { type: string }
+        declared_checksum: { type: string }
+        actual_checksum: { type: string, nullable: true }
+        checksum_matches: { type: boolean, nullable: true }
+        declared_size_bytes: { type: integer, format: int64, nullable: true }
+        actual_size_bytes: { type: integer, format: int64, nullable: true }
+        size_matches: { type: boolean, nullable: true }
+        verified: { type: boolean, nullable: true }
+        note: { type: string, nullable: true }
     SurveyStatus:
       type: string
       enum: [draft, open, closed, archived]

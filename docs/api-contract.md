@@ -157,7 +157,7 @@ La autenticación no concede permisos por sí sola: cada ruta consulta una polí
 | Catálogos (`zones`, `categories`, `tags`, `organizations`, `licenses`) | Cualquiera | `admin` (tags: `collaborator`+) | — | — | `admin` | — |
 | Artículos | Publicados y no ocultos; autor/editor ve borradores propios; moderador/admin ve ocultos | `collaborator`+ | Autor en `draft`/`in_review` o `editor`/`admin` | Revisión: autor; Publicar/Archivar: `editor`/`admin` | Autor en `draft` o `admin` | `moderator`/`admin` |
 | Comentarios y reacciones de artículos | Comentarios visibles de artículos visibles | Email verificado en artículo publicado | Autor del comentario (no oculto) | — | Autor o `admin` (comentarios); dueño (reacción) | `moderator`/`admin` |
-| Datasets, versiones y recursos | Publicados y no ocultos; dueño o `editor`/`admin` ve borradores/ocultos | `collaborator`+ | Dueño o `editor`/`admin` | Dueño, `editor`/`admin` | Dueño en `draft` o `admin` | `moderator`/`admin` |
+| Datasets, versiones y recursos | Publicados y no ocultos con versiones selladas; dueño, `editor`/`admin` o `moderator` ve borradores y versiones sin sellar | `collaborator`+ | Dueño o `editor`/`admin`; versiones y recursos sellados son inmutables (`409`) | Publicar/archivar dataset y sellar versión: dueño, `editor`/`admin` | Dueño en `draft` o `admin` | `moderator`/`admin` |
 | Encuestas, preguntas, envíos y resultados | `open`/`closed` y no ocultas; resultados según `results_visibility`; celdas con menos de 5 respuestas suprimidas | `collaborator`+ | Creador o `editor`/`admin`; preguntas bloqueadas con `409` tras la primera respuesta | Abrir/cerrar/archivar: creador, `editor`/`admin`; Responder: email verificado con encuesta `open` | Creador en `draft` o `admin` | `moderator`/`admin` |
 | Análisis, afirmaciones, reseñas y comentarios | `open`/`published` y no ocultos; autor/editor ve borradores; moderador/admin ve ocultos | `collaborator`+ | Autor o `editor`/`admin`; cuerpo de afirmación bloqueado (`409`) tras primera reseña | Abrir/publicar/archivar: autor, `editor`/`admin`; Reseñar: `collaborator`+ y no autor de la afirmación | Autor en `draft` o `admin` | `moderator`/`admin` |
 | Solicitudes de información | Solo `requester_id` (email verificado) | Email verificado | `requester_id` solo en `draft` | Eventos: `requester_id`, sellos de tiempo del servidor | `requester_id` solo en `draft` | `moderator`/`admin` vía moderación |
@@ -183,6 +183,21 @@ Los recursos eliminados lógicamente (`deleted_at IS NOT NULL`) nunca aparecen.
 - **Reputación**: publicar por primera vez un artículo/dataset/análisis o resolver
   un reporte a favor registra `reputation_events` y actualiza
   `users.reputation_points` en la misma transacción.
+- **Datos abiertos**: cada versión enlaza de forma inmutable a su predecesora
+  (`previous_version_id`). Publicar un dataset sella automáticamente sus
+  versiones existentes; crear o sellar una versión en un dataset publicado se
+  gestiona con `POST /datasets/{dataset}/versions/{version}/publication`, y una
+  versión sin sellar solo es visible para su dueño, editores o moderadores. Las
+  versiones selladas y los datasets archivados rechazan altas de recursos o
+  versiones con `409`. Todo recurso nuevo exige un checksum canónico
+  (`sha256`, `sha512` o `md5`; se normaliza a minúsculas) y responde con
+  `download_path` y `verification_path` sin exponer `storage_path`. El manifiesto
+  de versión expone checksums, tamaños, organismo, licencia, procedencia y
+  versiones predecesora/sucesora. La descarga de archivos locales se sirve desde
+  almacenamiento privado y las URL externas redirigen con `302`; la verificación
+  calcula el checksum real de archivos locales y, para URL externas, devuelve
+  solo los metadatos declarados sin realizar peticiones salientes. Las listas
+  públicas solo muestran datasets publicados no ocultos y versiones selladas.
 - **Solicitudes de información**: el estado, `answered_at` y `appealed_at` se
   derivan del último evento y se guardan en la misma transacción.
 

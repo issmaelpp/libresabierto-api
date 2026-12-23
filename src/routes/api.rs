@@ -48,6 +48,19 @@ pub fn routes(route: &mut Router) {
     route.get("/datasets", datasets::index);
     route.get("/datasets/{dataset}", datasets::show);
     route.get("/datasets/{dataset}/versions", dataset_versions::index);
+    route.get("/datasets/{dataset}/versions/{dataset_version}", dataset_versions::show);
+    route.get(
+        "/datasets/{dataset}/versions/{dataset_version}/manifest",
+        dataset_versions::manifest,
+    );
+    route.get(
+        "/datasets/{dataset}/versions/{dataset_version}/resources/{dataset_resource}/download",
+        dataset_versions::download_resource,
+    );
+    route.get(
+        "/datasets/{dataset}/versions/{dataset_version}/resources/{dataset_resource}/verification",
+        dataset_versions::verify_resource,
+    );
 
     route.get("/surveys", surveys::index);
     route.get("/surveys/{survey}", surveys::show);
@@ -136,6 +149,10 @@ pub fn routes(route: &mut Router) {
                 route.post(
                     "/datasets/{dataset}/versions/{dataset_version}/resources",
                     dataset_versions::store_resource,
+                );
+                route.post(
+                    "/datasets/{dataset}/versions/{dataset_version}/publication",
+                    dataset_versions::publish,
                 );
 
                 route.post("/surveys", surveys::store);
