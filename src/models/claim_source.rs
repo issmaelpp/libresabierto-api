@@ -12,7 +12,7 @@ pub enum ClaimSourceStance {
     Context,
 }
 
-#[model]
+#[model(table = "claim_source")]
 pub struct ClaimSource {
     pub id: u64,
     pub claim_id: u64,
